@@ -1,9 +1,7 @@
 <?php
 require_once("Model/connect.php");
 require_once("Model/mNhatKy.php");
-/**
- * MODEL: COI THI & HỘI ĐỒNG THI (DiemThi, HoiDongThi, PhongThi, LichThi, PhanCongCoiThi)
- */
+
 class MCoiThi {
     public function getAllSites() {
         $p = new Connect();

@@ -1,5 +1,4 @@
 <?php
-require_once("Model/mThoiHan.php");
 require_once("Model/connect.php");
 require_once("Model/mBaiThi.php");
 require_once("Model/mCoiThi.php");
@@ -7,7 +6,6 @@ require_once("Model/mPhucKhao.php");
 require_once("Model/mNhatKy.php");
 require_once("Model/mQuyen.php");
 require_once("Model/mXetTuyen.php");
-/** Danh sách mẫu và xử lý các chức năng nhập Excel còn lại. */
 class MNhapExcel {
     public function formats() {
         return [
@@ -107,7 +105,6 @@ class MNhapExcel {
     public function save($kind, $d, $actor) {
         foreach ($d as $field=>$value) {
             if ($value === '' && !in_array($field, ['DiemVong3','NV2','NV3'], true)) throw new RuntimeException('Thiếu cột bắt buộc: '.$field.'.');
-            if (str_starts_with($field,'Ma') && !preg_match('/^[A-Za-z0-9_-]{1,50}$/',$value)) throw new RuntimeException('Mã '.$field.' chỉ gồm chữ, số, gạch ngang hoặc gạch dưới, tối đa 50 ký tự.');
             if (mb_strlen($value) > 500) throw new RuntimeException('Nội dung cột '.$field.' quá dài.');
         }
         $p=new Connect(); $con=$p->connect();
@@ -212,7 +209,6 @@ class MNhapExcel {
                     if (!$pPhucKhao->updateResult($d['MaPhucKhao'],$d['DiemMoi'],$d['GhiChu'],$d['MaCanBo'],$actor)) throw new RuntimeException('Không lưu được kết quả phúc khảo.');
                     break;
                 case 'wishes':
-                    $period=new MThoiHan();if(!$period->isOpen('HAN-NV'))throw new RuntimeException('Ngoài thời hạn đăng ký nguyện vọng.');
                     $student=$this->exists($con,'HoSoThiSinh','SoBaoDanh',$d['SoBaoDanh']);
                     $stmt=$con->prepare('SELECT COUNT(*) FROM KetQuaXetTuyen WHERE MaThiSinh=:id');$stmt->execute(['id'=>$student['MaThiSinh']]);
                     if ($stmt->fetchColumn()>0) throw new RuntimeException('Thí sinh đã có kết quả xét tuyển, không thay đổi nguyện vọng.');

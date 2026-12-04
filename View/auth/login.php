@@ -17,11 +17,11 @@
         </div>
 
         <button type="submit" class="btn btn-primary" style="width: 100%; padding: 12px; margin-top: 8px;">
-            <span class="ui-icon icon-lock" aria-hidden="true"></span> Đăng Nhập Hệ Thống
+            Đăng Nhập
         </button>
     </form>
 
-    <div class="quick-roles-container">
+    <!-- <div class="quick-roles-container">
         <div class="quick-roles-title"><span class="ui-icon icon-bolt" aria-hidden="true"></span> ĐĂNG NHẬP NHANH 8 VAI TRÒ KIỂM THỬ</div>
         <div class="quick-roles-grid">
             <form method="post" action="index.php?controller=auth&action=quickLogin&user=admin_system"><button type="submit" class="btn-role-quick" style="width:100%;">
@@ -52,5 +52,5 @@
         <p style="font-size: 11px; color: #94a3b8; text-align: center; margin-top: 10px;">
             Mật khẩu dùng chung cho tất cả tài khoản mẫu: <strong>123</strong>
         </p>
-    </div>
+    </div> -->
 </div>

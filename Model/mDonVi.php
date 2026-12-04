@@ -1,8 +1,6 @@
 <?php
 require_once("Model/connect.php");
-/**
- * MODEL: ĐƠN VỊ & TRƯỜNG HỌC (DonVi, TruongTHPT)
- */
+
 class MDonVi {
     public function all() {
         $p = new Connect();
@@ -40,21 +38,7 @@ class MDonVi {
         return $dl->fetchAll();
     }
 
-    public function find($id) {
-        $p=new Connect();$con=$p->connect();if (!$con) return null;
-        $stmt=$con->prepare('SELECT * FROM DonVi WHERE MaDonVi=:id');$stmt->execute(['id'=>$id]);return $stmt->fetch()?:null;
-    }
-    public function update($id,$data) {
-        $old=$this->find($id);if (!$old) return false;
-        $data['MaDonVi']=$id;$data['LoaiDonVi']=$old['LoaiDonVi'];$data['TongChiTieu']='0';
-        if ($this->validateImportRow($data)!=='') return false;
-        $p=new Connect();$con=$p->connect();if (!$con) return false;
-        $stmt=$con->prepare('UPDATE DonVi SET TenDonVi=:name,DiaChi=:address,KhuVuc=:region,SDT=:phone,Email=:email WHERE MaDonVi=:id');
-        return $stmt->execute(['name'=>$data['TenDonVi'],'address'=>$data['DiaChi'],'region'=>$data['KhuVuc'],'phone'=>$data['SDT'],'email'=>$data['Email'],'id'=>$id]);
-    }
-
     public function create($data) {
-        if ($this->validateImportRow($data)!=='') return false;
         $p = new Connect();
         $con = $p->connect();
         if (!$con) {

@@ -1,9 +1,6 @@
 <?php
-require_once("Model/mThoiHan.php");
 require_once("Model/connect.php");
-/**
- * MODEL: NGUYỆN VỌNG DỰ THI (NguyenVong)
- */
+
 class MNguyenVong {
     public function getByCandidateId($maThiSinh) {
         $p = new Connect();
@@ -57,7 +54,6 @@ class MNguyenVong {
     }
 
     public function saveWishes($maThiSinh, $wishes, $participate = true) {
-        $period=new MThoiHan();if(!$period->isOpen('HAN-NV'))return ['success'=>false,'message'=>'Ngoài thời hạn đăng ký nguyện vọng.'];
         $p = new Connect();$con=$p->connect();
         if (!$con) return ['success'=>false,'message'=>'Lỗi kết nối CSDL.'];
         try {
