@@ -13,7 +13,7 @@ class MThiSinh {
         }
         $sql = "SELECT ts.*, hs.MaHoSo, hs.MaTruongTHCS, hs.LopHoc, hs.SoBaoDanh, hs.DangKyDuThi, 
                        hs.HinhThucDangKy, hs.TrangThaiHoSo, hs.DiemUuTien, hs.DiemTrungBinhLop9,
-                       dv.TenDonVi AS TenTruongTHCS, pt.TenPhong AS TenPhongThi, dt.TenDiemThi
+                       dv.TenDonVi AS TenTruongTHCS, dv.DiaChi AS DiaChiTruongTHCS, pt.TenPhong AS TenPhongThi, dt.TenDiemThi, dt.DiaDiem AS DiaChiDiemThi
                 FROM ThiSinh ts
                 LEFT JOIN HoSoThiSinh hs ON ts.MaThiSinh = hs.MaThiSinh
                 LEFT JOIN DonVi dv ON hs.MaTruongTHCS = dv.MaDonVi
@@ -26,7 +26,7 @@ class MThiSinh {
             $params['MaTruongTHCS'] = $filter['MaTruongTHCS'];
         }
         if (!empty($filter['Keyword'])) {
-            $sql .= " AND (ts.HoTen LIKE :kw OR ts.CCCD LIKE :kw OR hs.SoBaoDanh LIKE :kw)";
+            $sql .= " AND (ts.MaThiSinh LIKE :kw OR ts.HoTen LIKE :kw OR ts.CCCD LIKE :kw OR hs.SoBaoDanh LIKE :kw)";
             $params['kw'] = '%' . $filter['Keyword'] . '%';
         }
         $sql .= " ORDER BY hs.SoBaoDanh ASC, ts.HoTen ASC";
@@ -52,7 +52,7 @@ class MThiSinh {
         }
         $sql = "SELECT ts.*, hs.MaHoSo, hs.MaTruongTHCS, hs.LopHoc, hs.SoBaoDanh, hs.DangKyDuThi, 
                        hs.HinhThucDangKy, hs.TrangThaiHoSo, hs.DiemUuTien, hs.DiemTrungBinhLop9,
-                       dv.TenDonVi AS TenTruongTHCS, pt.TenPhong AS TenPhongThi, dt.TenDiemThi
+                       dv.TenDonVi AS TenTruongTHCS, dv.DiaChi AS DiaChiTruongTHCS, pt.TenPhong AS TenPhongThi, dt.TenDiemThi, dt.DiaDiem AS DiaChiDiemThi
                 FROM ThiSinh ts
                 LEFT JOIN HoSoThiSinh hs ON ts.MaThiSinh = hs.MaThiSinh
                 LEFT JOIN DonVi dv ON hs.MaTruongTHCS = dv.MaDonVi
@@ -72,7 +72,7 @@ class MThiSinh {
         }
         $sql = "SELECT ts.*, hs.MaHoSo, hs.MaTruongTHCS, hs.LopHoc, hs.SoBaoDanh, hs.DangKyDuThi, 
                        hs.HinhThucDangKy, hs.TrangThaiHoSo, hs.DiemUuTien, hs.DiemTrungBinhLop9,
-                       dv.TenDonVi AS TenTruongTHCS, pt.TenPhong AS TenPhongThi, dt.TenDiemThi
+                       dv.TenDonVi AS TenTruongTHCS, dv.DiaChi AS DiaChiTruongTHCS, pt.TenPhong AS TenPhongThi, dt.TenDiemThi, dt.DiaDiem AS DiaChiDiemThi
                 FROM ThiSinh ts
                 LEFT JOIN HoSoThiSinh hs ON ts.MaThiSinh = hs.MaThiSinh
                 LEFT JOIN DonVi dv ON hs.MaTruongTHCS = dv.MaDonVi
