@@ -1,3 +1,4 @@
+<?php if (!$registrationOpen): ?><div class="alert alert-warning">Ngoài thời hạn đăng ký nguyện vọng. Vui lòng liên hệ trường hoặc Sở GD&amp;ĐT.</div><?php endif; ?>
 <div class="card">
     <div class="card-header">
         <h3 class="card-title"><span class="ui-icon icon-target" aria-hidden="true"></span> Đăng Ký & Điều Chỉnh Nguyện Vọng Tuyển Sinh Lớp 10</h3>
@@ -7,6 +8,8 @@
     </p>
 
     <form action="index.php?controller=thisinh&action=savePreferences" method="POST" id="formWishes">
+        <label class="form-label" for="participate">Đăng ký dự thi</label>
+        <select id="participate" name="participate" class="form-control"><option value="1" <?= !empty($student['DangKyDuThi'])?'selected':'' ?>>Có dự thi</option><option value="0" <?= empty($student['DangKyDuThi'])?'selected':'' ?>>Không dự thi</option></select>
         <?php
         $nvMap = [];
         foreach ($wishes as $w) {
@@ -30,9 +33,9 @@
 
         <div class="form-group" style="background: #f8fafc; padding: 20px; border-radius: 12px; border: 1px solid #e2e8f0; margin-bottom: 20px;">
             <label class="form-label" style="font-size: 16px; color: var(--warning);">
-                ⭐ Nguyện Vọng 2 (*)
+                ⭐ Nguyện Vọng 2 (không bắt buộc)
             </label>
-            <select name="nv2" id="selectNV2" class="form-control" required style="font-size: 15px; font-weight: 600;">
+            <select name="nv2" id="selectNV2" class="form-control" style="font-size: 15px; font-weight: 600;">
                 <option value="">-- Chọn trường THPT cho NV2 --</option>
                 <?php foreach ($schools as $s): ?>
                 <option value="<?= $s['MaDonVi'] ?>" <?= (($nvMap[2] ?? '') === $s['MaDonVi']) ? 'selected' : '' ?>>
@@ -44,9 +47,9 @@
 
         <div class="form-group" style="background: #f8fafc; padding: 20px; border-radius: 12px; border: 1px solid #e2e8f0; margin-bottom: 24px;">
             <label class="form-label" style="font-size: 16px; color: var(--danger);">
-                ⭐ Nguyện Vọng 3 (*)
+                ⭐ Nguyện Vọng 3 (không bắt buộc)
             </label>
-            <select name="nv3" id="selectNV3" class="form-control" required style="font-size: 15px; font-weight: 600;">
+            <select name="nv3" id="selectNV3" class="form-control" style="font-size: 15px; font-weight: 600;">
                 <option value="">-- Chọn trường THPT cho NV3 --</option>
                 <?php foreach ($schools as $s): ?>
                 <option value="<?= $s['MaDonVi'] ?>" <?= (($nvMap[3] ?? '') === $s['MaDonVi']) ? 'selected' : '' ?>>
@@ -66,14 +69,19 @@
 </div>
 
 <script>
+function updateParticipation() {
+    const enabled = document.getElementById('participate').value === '1';
+    ['selectNV1','selectNV2','selectNV3'].forEach(function (id) { document.getElementById(id).disabled = !enabled; });
+    document.getElementById('selectNV1').required = enabled;
+}
+document.getElementById('participate').addEventListener('change', updateParticipation);
+updateParticipation();
 document.getElementById('formWishes').addEventListener('submit', function(e) {
-    const nv1 = document.getElementById('selectNV1').value;
-    const nv2 = document.getElementById('selectNV2').value;
-    const nv3 = document.getElementById('selectNV3').value;
-
-    if (nv1 === nv2 || nv1 === nv3 || nv2 === nv3) {
-        e.preventDefault();
-        alert('Lỗi: Ba nguyện vọng không được chọn cùng một trường THPT. Vui lòng chọn lại các trường khác nhau!');
+    if (document.getElementById('participate').value === '0') return;
+    const values = ['selectNV1','selectNV2','selectNV3'].map(id=>document.getElementById(id).value);
+    const chosen = values.filter(Boolean);
+    if (new Set(chosen).size !== chosen.length || (!values[1] && values[2])) {
+        e.preventDefault(); alert('Nguyện vọng phải liên tục từ NV1 và không trùng trường.');
     }
 });
 </script>

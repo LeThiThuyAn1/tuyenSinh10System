@@ -16,9 +16,10 @@ class CThpt extends CBase {
         $pXetTuyen = new MXetTuyen();
         $pDonVi = new MDonVi();
         $user = $this->requireAuth(['THPT', 'Admin']);
-        $schoolId = 'THPT-01'; // Mặc định THPT Lê Hồng Phong
-        $results = $pXetTuyen->getAllResults(['MaTruong' => $schoolId]);
+        $schoolId = $this->schoolScope($user, $_GET['school_id'] ?? '');
+        $results = $pXetTuyen->getAllResults(['MaTruong' => $schoolId,'PublishedOnly'=>true]);
         $schoolInfo = $pDonVi->getByLoai('THPT');
+        if ($user['VaiTro'] !== 'Admin') $schoolInfo = array_values(array_filter($schoolInfo, function ($school) use ($schoolId) { return $school['MaDonVi'] === $schoolId; }));
 
         $importResult = $_SESSION['import_candidates_result_thpt'] ?? null;
         unset($_SESSION['import_candidates_result_thpt']);
@@ -37,9 +38,10 @@ class CThpt extends CBase {
         $pXetTuyen = new MXetTuyen();
         $pDonVi = new MDonVi();
         $user = $this->requireAuth(['THPT', 'Admin']);
-        $schoolId = 'THPT-01'; // Mặc định THPT Lê Hồng Phong
-        $results = $pXetTuyen->getAllResults(['MaTruong' => $schoolId, 'KetQua' => 'TrungTuyen']);
+        $schoolId = $this->schoolScope($user, $_GET['school_id'] ?? '');
+        $results = $pXetTuyen->getAllResults(['MaTruong' => $schoolId, 'KetQua' => 'TrungTuyen','PublishedOnly'=>true]);
         $schools = $pDonVi->getByLoai('THPT');
+        if ($user['VaiTro'] !== 'Admin') $schools = array_values(array_filter($schools, function ($school) use ($schoolId) { return $school['MaDonVi'] === $schoolId; }));
 
         $this->render('results', [
             'title' => 'Danh Sách Thí Sinh Trúng Tuyển Vào Trường',
@@ -53,9 +55,10 @@ class CThpt extends CBase {
         $pDonVi = new MDonVi();
         $pXetTuyen = new MXetTuyen();
         $user = $this->requireAuth(['THPT', 'Admin']);
-        $schoolId = 'THPT-01'; // Mặc định THPT Lê Hồng Phong
+        $schoolId = $this->schoolScope($user, $_GET['school_id'] ?? '');
         $schools = $pDonVi->getByLoai('THPT');
-        $allResults = $pXetTuyen->getAllResults(['KetQua' => 'KhongTrungTuyen']);
+        if ($user['VaiTro'] !== 'Admin') $schools = array_values(array_filter($schools, function ($school) use ($schoolId) { return $school['MaDonVi'] === $schoolId; }));
+        $allResults = $pXetTuyen->getAllResults(['BoSung'=>true]);
 
         $this->render('supplementary', [
             'title' => 'Xét Tuyển Bổ Sung Vào Lớp 10',
@@ -67,12 +70,12 @@ class CThpt extends CBase {
 
     public function runSupplementary() {
         $pXetTuyen = new MXetTuyen();
-        $this->requireAuth(['THPT', 'Admin']);
+        $user = $this->requireAuth(['THPT', 'Admin']);
         $candidateId = $_POST['candidate_id'] ?? '';
-        $schoolId = $_POST['school_id'] ?? 'THPT-01';
+        $schoolId = $this->schoolScope($user, $_POST['school_id'] ?? '');
 
         if ($candidateId && $schoolId) {
-            $ok = $pXetTuyen->admitSupplementary($candidateId, $schoolId);
+            $ok = $pXetTuyen->admitSupplementary($candidateId, $schoolId, $user['MaTaiKhoan']);
             if (!$ok) {
                 $this->setFlash('danger', 'Không thể lưu kết quả xét tuyển bổ sung.');
                 $this->redirect('thpt', 'supplementary');

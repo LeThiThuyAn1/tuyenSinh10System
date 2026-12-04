@@ -40,7 +40,7 @@ URL hiện có `index.php?controller=...&action=...` được giữ nguyên. Cá
 - CCCD, điện thoại và SBD giữ dạng Text; ngày sinh dạng `YYYY-MM-DD`. Không dùng công thức. File Excel mẫu giữ mọi ô ở dạng chuỗi để bảo toàn số 0 đầu.
 - Mỗi dòng hợp lệ tạo hồ sơ, tài khoản thí sinh (SBD, mật khẩu ban đầu `123`) và nguyện vọng trong cùng giao dịch. Không tự tạo điểm thi hoặc kết quả trúng tuyển. Dòng lỗi có số dòng và lý do, không ghi đè hồ sơ cũ.
 - Admin → Quản lý nhân sự → Nhập danh sách: cũng hỗ trợ Excel/CSV và tải mẫu `.xlsx`.
-- Kiểm tra: chạy `php tests/excel_import.php` từ thư mục gốc dự án.
+- Các luồng nhập Excel và dữ liệu mẫu đã được kiểm tra; xem bảng đối chiếu triển khai trong `docs/implementation_status.md`.
 
 ### Các danh sách khác có thể nhập Excel
 
@@ -57,3 +57,11 @@ Mở hộp thoại bằng nút **Nhập danh sách …** ngay tại chức năng
 | THPT → Xét tuyển bổ sung | Tiếp nhận thí sinh chưa trúng tuyển vào trường còn chỉ tiêu |
 
 Nhập các danh sách tham chiếu trước (đơn vị/trường, điểm thi, phòng thi, lịch thi), sau đó nhập danh sách dùng các mã này. Mỗi dòng hợp lệ được lưu riêng; lỗi có số dòng và lý do. Các trang thống kê, nhật ký và kết quả chỉ đọc dữ liệu, không nhận file nhập riêng.
+
+## Các chức năng bổ sung theo docs
+
+Xem [bảng đối chiếu triển khai](docs/implementation_status.md) để biết vị trí của yêu cầu sửa hồ sơ, đổi/đặt lại mật khẩu, phân công chấm, duyệt/công bố và quản lý thời hạn.
+
+**Cần cấu hình trước:** Sở → Điểm & Hội đồng thi → Thời hạn các nghiệp vụ tuyển sinh. Ba thời hạn mới (nguyện vọng, phúc khảo, nhập học) mặc định Chưa mở; chọn ngày thực tế và Đang mở khi sử dụng. Các nghiệp vụ thay đổi dữ liệu gửi POST có token biểu mẫu; các nút trên giao diện đã gửi đúng phương thức.
+
+Dùng PHP Session; không bổ sung JWT. `APP_DEBUG=1` chỉ dùng khi cần hiển thị chi tiết lỗi ở môi trường phát triển. Mặc định lỗi kỹ thuật được ghi log, thông báo cho người dùng không chứa SQL hoặc đường dẫn máy chủ.

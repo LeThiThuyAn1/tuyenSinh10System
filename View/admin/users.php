@@ -358,3 +358,14 @@ function openAssignRoleModal(staff) {
     openModal('modalAssignRole');
 }
 </script>
+<div class="card"><h3>Tất cả tài khoản (cán bộ và thí sinh)</h3>
+<?php if (!empty($_SESSION['new_password_once'])): ?><p>Mật khẩu mới: <strong><?= htmlspecialchars($_SESSION['new_password_once']) ?></strong></p><?php unset($_SESSION['new_password_once']); endif; ?>
+<form method="get" action="index.php"><input type="hidden" name="controller" value="admin"><input type="hidden" name="action" value="users"><input class="form-control" name="account_q" value="<?= htmlspecialchars($_GET['account_q']??'') ?>" placeholder="Tìm tên đăng nhập"><button class="btn btn-outline" type="submit">Tìm tài khoản</button></form>
+<div class="table-responsive"><table class="table"><thead><tr><th>Tên đăng nhập</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+<?php foreach ($accounts['rows'] as $account): ?><tr><td><?= htmlspecialchars($account['TenDangNhap']) ?></td><td><?= htmlspecialchars($account['VaiTro']) ?></td><td><?= htmlspecialchars($account['TrangThai']) ?></td><td><form method="post" action="index.php?controller=admin&action=resetPassword" onsubmit="return confirm('Đặt lại mật khẩu tài khoản này?')"><input type="hidden" name="account_id" value="<?= htmlspecialchars($account['MaTaiKhoan']) ?>"><button class="btn btn-outline btn-sm" type="submit">Đặt lại mật khẩu</button></form>
+<?php if($account['MaTaiKhoan']!==$_SESSION['user']['MaTaiKhoan']): ?><form method="post" action="index.php?controller=admin&action=setAccountStatus" onsubmit="return confirm('Thay đổi trạng thái tài khoản?')"><input type="hidden" name="account_id" value="<?= htmlspecialchars($account['MaTaiKhoan']) ?>"><input type="hidden" name="status" value="<?= $account['TrangThai']==='KichHoat'?'BiKhoa':'KichHoat' ?>"><button class="btn btn-outline btn-sm" type="submit"><?= $account['TrangThai']==='KichHoat'?'Khóa tài khoản':'Mở khóa' ?></button></form><?php endif; ?>
+</td></tr><?php endforeach; ?>
+</tbody></table></div>
+<p>Tổng <?= (int)$accounts['total'] ?> tài khoản — Trang <?= (int)$accounts['page'] ?>/<?= (int)$accounts['pages'] ?></p>
+<?php foreach ([-1=>'Trang trước',1=>'Trang sau'] as $step=>$label): $page=$accounts['page']+$step;if($page<1||$page>$accounts['pages'])continue; ?><a class="btn btn-outline btn-sm" href="index.php?<?= htmlspecialchars(http_build_query(['controller'=>'admin','action'=>'users','account_q'=>$_GET['account_q']??'','account_page'=>$page])) ?>"><?= $label ?></a><?php endforeach; ?>
+</div>

@@ -117,3 +117,17 @@ document.addEventListener('click', function (event) {
     document.getElementById('edit-quota-description').textContent = button.dataset.school + ' — ' + button.dataset.year + ' — ' + button.dataset.type;
     openModal('modalEditQuota');
 });
+
+// Gửi POST cho các liên kết thao tác cũ, giữ nguyên hộp xác nhận của giao diện.
+document.addEventListener('click', function(event) {
+    const link=event.target.closest('a[href]');
+    if (!link || event.defaultPrevented) return;
+    const url=new URL(link.href,window.location.href);
+    if (url.origin!==window.location.origin || !url.pathname.endsWith('/index.php')) return;
+    const read=['index','home','error','login','users','schools','quotas','logs','councils','phach','printPhach','admission','statistics','exportScoreReport','results','supplementary','scores','profile','profileRequests','preferences','appeal','downloadUserTemplate','downloadSchoolTemplate','downloadCandidateTemplate','downloadTemplate','changePassword'];
+    if (read.includes(url.searchParams.get('action')||'index')) return;
+    event.preventDefault();
+    const form=document.createElement('form');form.method='post';form.action=url.href;
+    const token=document.createElement('input');token.type='hidden';token.name='csrf_token';token.value=document.querySelector('meta[name="csrf-token"]')?.content||'';
+    form.appendChild(token);document.body.appendChild(form);form.submit();
+});

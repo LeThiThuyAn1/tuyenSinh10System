@@ -2026,3 +2026,36 @@ COMMIT;
 
 -- Hoàn tất cài đặt, bật lại kiểm tra khóa ngoại.
 SET FOREIGN_KEY_CHECKS = 1;
+
+-- BEGIN PHP MVC SCOPE
+-- Phạm vi demo cho các chức năng PHP MVC, không thay đổi điểm/kết quả.
+USE tuyensinh10;
+START TRANSACTION;
+INSERT INTO CanBo (MaCanBo,HoTen,ChucVuCongTac,TrangThai,MaTaiKhoan,MaDonVi)
+SELECT 'CB-THPT-DEMO','Cán bộ THPT Lê Hồng Phong','Quản lý tuyển sinh','SanSang','TK-THPT01','THPT-01'
+WHERE EXISTS (SELECT 1 FROM TaiKhoan WHERE MaTaiKhoan='TK-THPT01') AND NOT EXISTS (SELECT 1 FROM CanBo WHERE MaTaiKhoan='TK-THPT01');
+INSERT INTO ThanhVienHoiDong (MaThanhVien,MaHoiDong,MaCanBo,VaiTroTrongHoiDong) SELECT 'TV-DEMO-HD-COI-01-CB-01','HD-COI-01','CB-01','ChuTich' WHERE EXISTS (SELECT 1 FROM HoiDongThi WHERE MaHoiDong='HD-COI-01') AND EXISTS (SELECT 1 FROM CanBo WHERE MaCanBo='CB-01') AND NOT EXISTS (SELECT 1 FROM ThanhVienHoiDong WHERE MaHoiDong='HD-COI-01' AND MaCanBo='CB-01');
+INSERT INTO ThanhVienHoiDong (MaThanhVien,MaHoiDong,MaCanBo,VaiTroTrongHoiDong) SELECT 'TV-DEMO-HD-COI-01-CB-02','HD-COI-01','CB-02','PhoChuTich' WHERE EXISTS (SELECT 1 FROM HoiDongThi WHERE MaHoiDong='HD-COI-01') AND EXISTS (SELECT 1 FROM CanBo WHERE MaCanBo='CB-02') AND NOT EXISTS (SELECT 1 FROM ThanhVienHoiDong WHERE MaHoiDong='HD-COI-01' AND MaCanBo='CB-02');
+INSERT INTO ThanhVienHoiDong (MaThanhVien,MaHoiDong,MaCanBo,VaiTroTrongHoiDong) SELECT 'TV-DEMO-HD-COI-01-CB-04','HD-COI-01','CB-04','ThuKy' WHERE EXISTS (SELECT 1 FROM HoiDongThi WHERE MaHoiDong='HD-COI-01') AND EXISTS (SELECT 1 FROM CanBo WHERE MaCanBo='CB-04') AND NOT EXISTS (SELECT 1 FROM ThanhVienHoiDong WHERE MaHoiDong='HD-COI-01' AND MaCanBo='CB-04');
+INSERT INTO ThanhVienHoiDong (MaThanhVien,MaHoiDong,MaCanBo,VaiTroTrongHoiDong) SELECT 'TV-DEMO-HD-CHAM-01-CB-01','HD-CHAM-01','CB-01','ChuTich' WHERE EXISTS (SELECT 1 FROM HoiDongThi WHERE MaHoiDong='HD-CHAM-01') AND EXISTS (SELECT 1 FROM CanBo WHERE MaCanBo='CB-01') AND NOT EXISTS (SELECT 1 FROM ThanhVienHoiDong WHERE MaHoiDong='HD-CHAM-01' AND MaCanBo='CB-01');
+INSERT INTO ThanhVienHoiDong (MaThanhVien,MaHoiDong,MaCanBo,VaiTroTrongHoiDong) SELECT 'TV-DEMO-HD-CHAM-01-CB-02','HD-CHAM-01','CB-02','PhoChuTich' WHERE EXISTS (SELECT 1 FROM HoiDongThi WHERE MaHoiDong='HD-CHAM-01') AND EXISTS (SELECT 1 FROM CanBo WHERE MaCanBo='CB-02') AND NOT EXISTS (SELECT 1 FROM ThanhVienHoiDong WHERE MaHoiDong='HD-CHAM-01' AND MaCanBo='CB-02');
+INSERT INTO ThanhVienHoiDong (MaThanhVien,MaHoiDong,MaCanBo,VaiTroTrongHoiDong) SELECT 'TV-DEMO-HD-CHAM-01-CB-03','HD-CHAM-01','CB-03','ThuKy' WHERE EXISTS (SELECT 1 FROM HoiDongThi WHERE MaHoiDong='HD-CHAM-01') AND EXISTS (SELECT 1 FROM CanBo WHERE MaCanBo='CB-03') AND NOT EXISTS (SELECT 1 FROM ThanhVienHoiDong WHERE MaHoiDong='HD-CHAM-01' AND MaCanBo='CB-03');
+INSERT INTO ThanhVienHoiDong (MaThanhVien,MaHoiDong,MaCanBo,VaiTroTrongHoiDong) SELECT 'TV-DEMO-HD-PK-01-CB-01','HD-PK-01','CB-01','ChuTich' WHERE EXISTS (SELECT 1 FROM HoiDongThi WHERE MaHoiDong='HD-PK-01') AND EXISTS (SELECT 1 FROM CanBo WHERE MaCanBo='CB-01') AND NOT EXISTS (SELECT 1 FROM ThanhVienHoiDong WHERE MaHoiDong='HD-PK-01' AND MaCanBo='CB-01');
+INSERT INTO ThanhVienHoiDong (MaThanhVien,MaHoiDong,MaCanBo,VaiTroTrongHoiDong) SELECT 'TV-DEMO-HD-PK-01-CB-02','HD-PK-01','CB-02','PhoChuTich' WHERE EXISTS (SELECT 1 FROM HoiDongThi WHERE MaHoiDong='HD-PK-01') AND EXISTS (SELECT 1 FROM CanBo WHERE MaCanBo='CB-02') AND NOT EXISTS (SELECT 1 FROM ThanhVienHoiDong WHERE MaHoiDong='HD-PK-01' AND MaCanBo='CB-02');
+INSERT INTO ThanhVienHoiDong (MaThanhVien,MaHoiDong,MaCanBo,VaiTroTrongHoiDong) SELECT 'TV-DEMO-HD-PK-01-CB-05','HD-PK-01','CB-05','ThuKy' WHERE EXISTS (SELECT 1 FROM HoiDongThi WHERE MaHoiDong='HD-PK-01') AND EXISTS (SELECT 1 FROM CanBo WHERE MaCanBo='CB-05') AND NOT EXISTS (SELECT 1 FROM ThanhVienHoiDong WHERE MaHoiDong='HD-PK-01' AND MaCanBo='CB-05');
+INSERT INTO PhanCongChamThi (MaPhanCongCham,MaBi,MaCanBo,LanCham,TrangThai)
+SELECT CONCAT('PCC-DEMO-',b.MaBi),b.MaBi,'CB-03',1,'DaPhanCong' FROM BiBaiThi b
+WHERE EXISTS (SELECT 1 FROM CanBo WHERE MaCanBo='CB-03')
+AND NOT EXISTS (SELECT 1 FROM PhanCongChamThi pc WHERE pc.MaBi=b.MaBi AND pc.LanCham=1 AND pc.TrangThai='DaPhanCong');
+COMMIT;
+
+-- BEGIN PHP MVC DEADLINES
+USE tuyensinh10;
+START TRANSACTION;
+INSERT INTO DotTuyenSinh (MaDot,TenDot,LoaiDot,NgayBatDau,NgayKetThuc,TrangThai,MaKy)
+SELECT 'HAN-NV','Thời hạn đăng ký nguyện vọng','Dot1_ChinhThuc','2026-01-01','2026-12-31','ChuaMo','KY-2026' WHERE NOT EXISTS (SELECT 1 FROM DotTuyenSinh WHERE MaDot='HAN-NV');
+INSERT INTO DotTuyenSinh (MaDot,TenDot,LoaiDot,NgayBatDau,NgayKetThuc,TrangThai,MaKy)
+SELECT 'HAN-PHUCKHAO','Thời hạn nhận đơn phúc khảo','Dot1_ChinhThuc','2026-01-01','2026-12-31','ChuaMo','KY-2026' WHERE NOT EXISTS (SELECT 1 FROM DotTuyenSinh WHERE MaDot='HAN-PHUCKHAO');
+INSERT INTO DotTuyenSinh (MaDot,TenDot,LoaiDot,NgayBatDau,NgayKetThuc,TrangThai,MaKy)
+SELECT 'HAN-NHAPHOC','Thời hạn xác nhận nhập học chính thức','Dot1_ChinhThuc','2026-01-01','2026-12-31','ChuaMo','KY-2026' WHERE NOT EXISTS (SELECT 1 FROM DotTuyenSinh WHERE MaDot='HAN-NHAPHOC');
+COMMIT;

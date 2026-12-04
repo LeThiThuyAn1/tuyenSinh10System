@@ -1,4 +1,5 @@
 <?php
+require_once("Model/mThoiHan.php");
 require_once("Model/mThiSinh.php");
 require_once("Model/mDonVi.php");
 class MNhapHoSo {
@@ -6,7 +7,7 @@ class MNhapHoSo {
         return ['HoTen','NgaySinh','GioiTinh','CCCD','DiaChi','Email','Sdt','MaTruongTHCS','LopHoc','SoBaoDanh','DiemUuTien','DiemTrungBinhLop9','NV1','NV2','NV3'];
     }
 
-    public function import($rows) {
+    public function import($rows, $unit = null, $role = null) {
         $pDonVi = new MDonVi();
         $schools = [];
         foreach ($pDonVi->all() as $school) $schools[$school['MaDonVi']] = $school['LoaiDonVi'];
@@ -21,6 +22,9 @@ class MNhapHoSo {
             }
             $data = array_combine($this->headers(), $row);
             $error = $this->validate($data, $schools);
+            $period=new MThoiHan();if($data['NV1']!==''&&!$period->isOpen('HAN-NV'))$error='Ngoài thời hạn đăng ký nguyện vọng; có thể nhập hồ sơ không có NV.';
+            if ($role === 'THCS' && (!$unit || $data['MaTruongTHCS'] !== $unit)) $error = 'Chỉ được nhập hồ sơ thuộc trường THCS của bạn.';
+            if ($role === 'THPT' && (!$unit || $data['NV1'] !== $unit)) $error = 'Hồ sơ nhập bởi THPT phải có NV1 vào trường của bạn.';
             if ($role === 'THCS' && (!$unit || $data['MaTruongTHCS'] !== $unit)) $error = 'Chỉ được nhập hồ sơ thuộc trường THCS của bạn.';
             if ($role === 'THPT' && (!$unit || $data['NV1'] !== $unit)) $error = 'Hồ sơ nhập bởi THPT phải có NV1 vào trường của bạn.';
             if ($error !== '') {

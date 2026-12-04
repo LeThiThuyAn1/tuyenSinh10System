@@ -1,5 +1,8 @@
 <?php
+require_once("Model/mThoiHan.php");
 require_once("Model/connect.php");
+require_once("Model/mThuatToanXetTuyen.php");
+require_once("Model/mNhatKy.php");
 /**
  * MODEL: XÉT TUYỂN & NHẬP HỌC (KetQuaXetTuyen, DiemChuan, XacNhanNhapHoc)
  * Triển khai thuật toán xét tuyển tự động theo đúng đặc tả tuyển sinh lớp 10:
@@ -30,12 +33,19 @@ class MXetTuyen {
         }
         if (!empty($filter['KetQua'])) {
             $sql .= " AND kq.KetQua LIKE :KetQua";
-            $params['KetQua'] = '%' . $filter['KetQua'] . '%';
+            $params['KetQua'] = $filter['KetQua']==='TrungTuyen' ? 'TrungTuyen%' : $filter['KetQua'];
         }
+        if (!empty($filter['BoSung'])) $sql .= " AND (kq.KetQua='KhongTrungTuyen' OR xn.TrangThaiXacNhan='KhongNhapHoc')";
+        if (!empty($filter['PublishedOnly'])) $sql .= " AND kq.TrangThaiCongBo='DaCongBo'";
         $sql .= " ORDER BY kq.DiemXetTuyen DESC, ts.HoTen ASC";
+        if (isset($filter['Page'])) $sql .= ' LIMIT 20 OFFSET '.((max(1,(int)$filter['Page'])-1)*20);
         $stmt = $con->prepare($sql);
         $stmt->execute($params);
         return $stmt->fetchAll();
+    }
+
+    public function countResults() {
+        $p=new Connect();$con=$p->connect();return $con?(int)$con->query('SELECT COUNT(*) FROM KetQuaXetTuyen')->fetchColumn():0;
     }
 
     public function getResultByCandidateId($maThiSinh) {
@@ -55,7 +65,7 @@ class MXetTuyen {
         return $stmt->fetch() ?: null;
     }
 
-    public function runAutomatedAdmission() {
+    public function runAutomatedAdmission($actor = null) {
         $p = new Connect();
         $con = $p->connect();
         if (!$con) {
@@ -65,171 +75,44 @@ class MXetTuyen {
         try {
             $con->beginTransaction();
 
-            // 1. Lấy danh sách điểm tổng hợp của tất cả thí sinh
-            $sqlScores = "SELECT ts.MaThiSinh, hs.SoBaoDanh, hs.DiemUuTien,
-                          SUM(CASE WHEN b.MaMonThi = 'TOAN' THEN bt.DiemSo ELSE 0 END) AS DiemToan,
-                          SUM(CASE WHEN b.MaMonThi = 'VAN' THEN bt.DiemSo ELSE 0 END) AS DiemVan,
-                          SUM(CASE WHEN b.MaMonThi = 'ANH' THEN bt.DiemSo ELSE 0 END) AS DiemAnh
-                          FROM ThiSinh ts
-                          JOIN HoSoThiSinh hs ON ts.MaThiSinh = hs.MaThiSinh
-                          LEFT JOIN BaiThi bt ON hs.SoBaoDanh = bt.SoBaoDanh
-                          LEFT JOIN BiBaiThi b ON bt.MaBi = b.MaBi
-                          GROUP BY ts.MaThiSinh, hs.SoBaoDanh, hs.DiemUuTien";
-            $candidateScores = $con->query($sqlScores)->fetchAll();
-
-            $scoresMap = [];
-            foreach ($candidateScores as $cs) {
-                $total = floatval($cs['DiemToan']) + floatval($cs['DiemVan']) + floatval($cs['DiemAnh']) + floatval($cs['DiemUuTien']);
-                $scoresMap[$cs['MaThiSinh']] = round($total, 2);
+            $con->query('SELECT MaKy FROM KyTuyenSinh FOR UPDATE')->fetchAll();
+            if ($con->query("SELECT COUNT(*) FROM XacNhanNhapHoc WHERE TrangThaiXacNhan='DaNhapHoc'")->fetchColumn()>0) throw new RuntimeException('Đã có thí sinh nhập học; không thể ghi lại kết quả chính thức.');
+            $sqlScores="SELECT ts.MaThiSinh,hs.SoBaoDanh,hs.DiemUuTien,hs.DiemTrungBinhLop9,
+                SUM(bt.DiemSo*m.HeSo) AS TongDiemMon,
+                MAX(CASE WHEN b.MaMonThi='TOAN' THEN bt.DiemSo END) AS DiemToan,
+                MAX(CASE WHEN b.MaMonThi='VAN' THEN bt.DiemSo END) AS DiemVan
+                FROM ThiSinh ts JOIN HoSoThiSinh hs ON ts.MaThiSinh=hs.MaThiSinh
+                JOIN BaiThi bt ON hs.SoBaoDanh=bt.SoBaoDanh JOIN BiBaiThi b ON bt.MaBi=b.MaBi
+                JOIN MonThi m ON b.MaMonThi=m.MaMonThi
+                WHERE hs.DangKyDuThi=1 AND hs.TrangThaiHoSo='DaDuyet' AND b.MaMonThi IN ('TOAN','VAN','ANH')
+                GROUP BY ts.MaThiSinh,hs.SoBaoDanh,hs.DiemUuTien,hs.DiemTrungBinhLop9
+                HAVING COUNT(*)=3 AND COUNT(DISTINCT b.MaMonThi)=3 AND MIN(bt.DiemSo)>0
+                    AND MAX(bt.DiemSo)<=10 AND SUM(bt.TrangThaiNhapDiem='KhopDiem')=3";
+            $candidateScores=$con->query($sqlScores)->fetchAll();$scoresMap=[];$candidateMap=[];
+            foreach ($candidateScores as $candidate) {
+                $candidate['Diem']=round((float)$candidate['TongDiemMon']+(float)$candidate['DiemUuTien'],2);
+                $scoresMap[$candidate['MaThiSinh']]=$candidate['Diem'];$candidateMap[$candidate['MaThiSinh']]=$candidate;
             }
-
-            // 2. Lấy danh sách trường THPT và chỉ tiêu thường
-            $sqlSchools = "SELECT t.MaTruong, d.TenDonVi, c.SoLuong AS ChiTieu
-                           FROM TruongTHPT t
-                           JOIN DonVi d ON t.MaTruong = d.MaDonVi
-                           LEFT JOIN ChiTieuTuyenSinh c ON t.MaTruong = c.MaTruong AND c.LoaiDien = 'Thuong'
-                           WHERE t.TrangThaiHoatDong = 'HoatDong'";
-            $schools = $con->query($sqlSchools)->fetchAll();
-
-            // 3. Lấy toàn bộ nguyện vọng hợp lệ
-            $wishes = $con->query("SELECT * FROM NguyenVong WHERE TrangThai = 'HopLe' ORDER BY ThuTuNguyenVong ASC")->fetchAll();
-
-            // Nhóm nguyện vọng theo trường
-            $admittedCandidates = []; // [MaThiSinh => ['MaTruong' => ..., 'NV' => ..., 'Diem' => ...]]
-            $schoolCutoffs = []; // [MaTruong => ['NV1' => ..., 'NV2' => ..., 'NV3' => ...]]
-
-            foreach ($schools as $school) {
-                $schoolId = $school['MaTruong'];
-                $quota = intval($school['ChiTieu'] ?: 700);
-
-                // Thí sinh chưa đỗ có NV vào trường này
-                $nv1List = [];
-                $nv2List = [];
-                $nv3List = [];
-
-                foreach ($wishes as $w) {
-                    $tsId = $w['MaThiSinh'];
-                    if (isset($admittedCandidates[$tsId])) continue; // Đã trúng tuyển trường khác
-                    if ($w['MaTruong'] !== $schoolId) continue;
-
-                    $cData = [
-                        'MaThiSinh' => $tsId,
-                        'MaNguyenVong' => $w['MaNguyenVong'],
-                        'ThuTu' => intval($w['ThuTuNguyenVong']),
-                        'Diem' => $scoresMap[$tsId] ?? 0.0
-                    ];
-
-                    if ($cData['ThuTu'] === 1) $nv1List[] = $cData;
-                    elseif ($cData['ThuTu'] === 2) $nv2List[] = $cData;
-                    elseif ($cData['ThuTu'] === 3) $nv3List[] = $cData;
-                }
-
-                // Sắp xếp điểm giảm dần
-                usort($nv1List, fn($a, $b) => $b['Diem'] <=> $a['Diem']);
-                usort($nv2List, fn($a, $b) => $b['Diem'] <=> $a['Diem']);
-                usort($nv3List, fn($a, $b) => $b['Diem'] <=> $a['Diem']);
-
-                $n1 = count($nv1List);
-                $cutNV1 = 0; $cutNV2 = 0; $cutNV3 = 0;
-
-                // TH1: N1 >= 50% chỉ tiêu
-                if ($n1 >= 0.5 * $quota) {
-                    $takeNV1 = min($n1, intval(ceil(0.5 * $quota)));
-                    $adm1 = array_slice($nv1List, 0, $takeNV1);
-                    foreach ($adm1 as $item) {
-                        $admittedCandidates[$item['MaThiSinh']] = [
-                            'MaTruong' => $schoolId,
-                            'MaNguyenVong' => $item['MaNguyenVong'],
-                            'NV' => 1,
-                            'Diem' => $item['Diem']
-                        ];
-                        $cutNV1 = $item['Diem'];
-                    }
-
-                    // NV2: 30%
-                    $takeNV2 = min(count($nv2List), intval(ceil(0.3 * $quota)), max(0, $quota - count($adm1)));
-                    $adm2 = array_slice($nv2List, 0, $takeNV2);
-                    foreach ($adm2 as $item) {
-                        $admittedCandidates[$item['MaThiSinh']] = [
-                            'MaTruong' => $schoolId,
-                            'MaNguyenVong' => $item['MaNguyenVong'],
-                            'NV' => 2,
-                            'Diem' => $item['Diem']
-                        ];
-                        $cutNV2 = $item['Diem'];
-                    }
-
-                    // NV3: 20%
-                    $takeNV3 = min(count($nv3List), intval(ceil(0.2 * $quota)), max(0, $quota - count($adm1) - count($adm2)));
-                    $adm3 = array_slice($nv3List, 0, $takeNV3);
-                    foreach ($adm3 as $item) {
-                        $admittedCandidates[$item['MaThiSinh']] = [
-                            'MaTruong' => $schoolId,
-                            'MaNguyenVong' => $item['MaNguyenVong'],
-                            'NV' => 3,
-                            'Diem' => $item['Diem']
-                        ];
-                        $cutNV3 = $item['Diem'];
-                    }
-                } else {
-                    // TH2: N1 < 50% chỉ tiêu => Lấy hết N1
-                    foreach ($nv1List as $item) {
-                        $admittedCandidates[$item['MaThiSinh']] = [
-                            'MaTruong' => $schoolId,
-                            'MaNguyenVong' => $item['MaNguyenVong'],
-                            'NV' => 1,
-                            'Diem' => $item['Diem']
-                        ];
-                        $cutNV1 = $item['Diem'];
-                    }
-
-                    // Bù delta NV1 vào NV2 (60%) và NV3 (40%)
-                    $delta = intval(ceil(0.5 * $quota)) - $n1;
-                    $targetNV2 = intval(ceil(0.3 * $quota + $delta * 0.6));
-                    $targetNV2 = min($targetNV2, max(0, $quota - $n1));
-                    $adm2 = array_slice($nv2List, 0, $targetNV2);
-                    foreach ($adm2 as $item) {
-                        $admittedCandidates[$item['MaThiSinh']] = [
-                            'MaTruong' => $schoolId,
-                            'MaNguyenVong' => $item['MaNguyenVong'],
-                            'NV' => 2,
-                            'Diem' => $item['Diem']
-                        ];
-                        $cutNV2 = $item['Diem'];
-                    }
-
-                    $targetNV3 = intval(ceil(0.2 * $quota + $delta * 0.4));
-                    $targetNV3 = min($targetNV3, max(0, $quota - $n1 - count($adm2)));
-                    $adm3 = array_slice($nv3List, 0, $targetNV3);
-                    foreach ($adm3 as $item) {
-                        $admittedCandidates[$item['MaThiSinh']] = [
-                            'MaTruong' => $schoolId,
-                            'MaNguyenVong' => $item['MaNguyenVong'],
-                            'NV' => 3,
-                            'Diem' => $item['Diem']
-                        ];
-                        $cutNV3 = $item['Diem'];
-                    }
-                }
-
-                $schoolCutoffs[$schoolId] = [
-                    1 => $cutNV1 ?: 20.0,
-                    2 => $cutNV2 ?: 21.0,
-                    3 => $cutNV3 ?: 22.0
-                ];
-            }
+            $schools=$con->query("SELECT t.MaTruong,c.SoLuong AS ChiTieu FROM TruongTHPT t
+                JOIN ChiTieuTuyenSinh c ON t.MaTruong=c.MaTruong AND c.LoaiDien='Thuong' AND c.TrangThai='HieuLuc'
+                WHERE t.TrangThaiHoatDong='HoatDong' AND c.NamHoc=(SELECT MAX(c2.NamHoc) FROM ChiTieuTuyenSinh c2 WHERE c2.MaTruong=t.MaTruong AND c2.LoaiDien='Thuong' AND c2.TrangThai='HieuLuc')
+                ORDER BY t.MaTruong")->fetchAll();
+            if (!$schools || !$candidateScores) throw new RuntimeException('Chưa có trường/chỉ tiêu hoặc thí sinh đủ điều kiện xét tuyển.');
+            $wishes=$con->query("SELECT * FROM NguyenVong WHERE TrangThai='HopLe' ORDER BY ThuTuNguyenVong")->fetchAll();
+            $algorithm=new MThuatToanXetTuyen();$selection=$algorithm->run($schools,$candidateMap,$wishes);
+            $admittedCandidates=$selection['admitted'];$schoolCutoffs=$selection['cutoffs'];
 
             // 4. Lưu lại Kết quả xét tuyển vào KetQuaXetTuyen
             $con->exec("DELETE FROM KetQuaXetTuyen");
             $stmtKQ = $con->prepare("INSERT INTO KetQuaXetTuyen (MaKetQuaXetTuyen, MaThiSinh, MaTruong, MaNguyenVong, DiemXetTuyen, KetQua, TrangThaiDuyet, TrangThaiCongBo, NgayCongBo, DotXetTuyen)
-                                    VALUES (:MaKQ, :MaTS, :MaTruong, :MaNV, :Diem, :KetQua, 'DaDuyet', 'DaCongBo', NOW(), 'ChinhThuc')");
+                                    VALUES (:MaKQ, :MaTS, :MaTruong, :MaNV, :Diem, :KetQua, 'ChoDuyet', 'ChuaCongBo', NULL, 'ChinhThuc')");
 
             $idx = 1;
             // Lưu thí sinh trúng tuyển
             foreach ($admittedCandidates as $tsId => $info) {
                 $kqCode = 'TrungTuyenNV' . $info['NV'];
                 $stmtKQ->execute([
-                    'MaKQ' => 'KQ-' . str_pad($idx++, 3, '0', STR_PAD_LEFT),
+                    'MaKQ' => 'KQ-' . $tsId,
                     'MaTS' => $tsId,
                     'MaTruong' => $info['MaTruong'],
                     'MaNV' => $info['MaNguyenVong'],
@@ -253,7 +136,7 @@ class MXetTuyen {
                         }
                     }
                     $stmtKQ->execute([
-                        'MaKQ' => 'KQ-' . str_pad($idx++, 3, '0', STR_PAD_LEFT),
+                        'MaKQ' => 'KQ-' . $tsId,
                         'MaTS' => $tsId,
                         'MaTruong' => $refSchool,
                         'MaNV' => $refNV,
@@ -266,7 +149,7 @@ class MXetTuyen {
             // 5. Cập nhật Điểm chuẩn từng trường
             $con->exec("DELETE FROM DiemChuan");
             $stmtDC = $con->prepare("INSERT INTO DiemChuan (MaDiemChuan, MaTruong, LoaiDien, ThuTuNguyenVong, MucDiem, TrangThai)
-                                    VALUES (:MaDC, :MaTruong, 'Thuong', :ThuTu, :MucDiem, 'ChinhThuc')");
+                                    VALUES (:MaDC, :MaTruong, 'Thuong', :ThuTu, :MucDiem, 'TamThoi')");
             $dcIdx = 1;
             foreach ($schoolCutoffs as $schoolId => $cutoffs) {
                 foreach ($cutoffs as $order => $score) {
@@ -279,6 +162,7 @@ class MXetTuyen {
                 }
             }
 
+            $log=new MNhatKy();$log->log('ChayXetTuyen', $actor, 'XetTuyen', 'ChinhThuc', null, ['TrungTuyen'=>count($admittedCandidates),'ConTrong'=>$selection['remaining']], 'Tạo kết quả tạm');
             $con->commit();
             return ['success' => true, 'totalAdmitted' => count($admittedCandidates)];
         } catch (Exception $e) {
@@ -287,43 +171,85 @@ class MXetTuyen {
         }
     }
 
-    public function publishResults() {
-        $p = new Connect();
-        $con = $p->connect();
-        if (!$con) {
-            return false;
-        }
-        return $con->exec("UPDATE KetQuaXetTuyen SET TrangThaiCongBo = 'DaCongBo', NgayCongBo = NOW()") !== false;
+    public function approveResults($actor) {
+        $p=new Connect();$con=$p->connect();if (!$con) return false;
+        try {
+            $con->beginTransaction();$con->query('SELECT MaKy FROM KyTuyenSinh FOR UPDATE')->fetchAll();
+            if (!$con->query('SELECT COUNT(*) FROM KetQuaXetTuyen')->fetchColumn()) throw new RuntimeException('Chưa có kết quả.');
+            $con->exec("UPDATE KetQuaXetTuyen SET TrangThaiDuyet='DaDuyet' WHERE TrangThaiCongBo='ChuaCongBo'");
+            $log=new MNhatKy();$log->log('DuyetKetQua',$actor,'XetTuyen','ChinhThuc','ChoDuyet','DaDuyet','Phê duyệt kết quả tạm');
+            $con->commit();return true;
+        } catch (Exception $e) {if ($con->inTransaction()) $con->rollBack();return false;}
+    }
+    public function publishResults($actor = null) {
+        $p=new Connect();$con=$p->connect();if (!$con) return false;
+        try {
+            $con->beginTransaction();$con->query('SELECT MaKy FROM KyTuyenSinh FOR UPDATE')->fetchAll();
+            if (!$con->query('SELECT COUNT(*) FROM KetQuaXetTuyen')->fetchColumn() || $con->query("SELECT COUNT(*) FROM KetQuaXetTuyen WHERE TrangThaiDuyet!='DaDuyet'")->fetchColumn()>0) throw new RuntimeException('Cần duyệt toàn bộ kết quả trước khi công bố.');
+            $con->exec("UPDATE KetQuaXetTuyen SET TrangThaiCongBo='DaCongBo',NgayCongBo=NOW() WHERE TrangThaiCongBo='ChuaCongBo'");
+            $con->exec("UPDATE DiemChuan SET TrangThai='ChinhThuc'");
+            $log=new MNhatKy();$log->log('CongBoKetQua',$actor,'XetTuyen','ChinhThuc','ChuaCongBo','DaCongBo','Công bố kết quả đã duyệt');
+            $con->commit();return true;
+        } catch (Exception $e) {if ($con->inTransaction()) $con->rollBack();return false;}
     }
 
     public function confirmEnrollment($maThiSinh, $maKQ, $status = 'DaNhapHoc') {
-        $p = new Connect();
-        $con = $p->connect();
-        if (!$con) {
+        $period=new MThoiHan();if(!$period->isOpen('HAN-NHAPHOC'))return false;
+        $p = new Connect(); $con = $p->connect();
+        if (!$con || !in_array($status,['DaNhapHoc','KhongNhapHoc'],true)) return false;
+        try {
+            $con->beginTransaction();
+            $stmt=$con->prepare("SELECT * FROM KetQuaXetTuyen WHERE MaKetQuaXetTuyen=:id AND MaThiSinh=:candidate
+                AND KetQua LIKE 'TrungTuyen%' AND TrangThaiCongBo='DaCongBo' FOR UPDATE");
+            $stmt->execute(['id'=>$maKQ,'candidate'=>$maThiSinh]);
+            if (!$stmt->fetch()) throw new RuntimeException('Không có kết quả trúng tuyển đã công bố.');
+            $stmt=$con->prepare("SELECT * FROM XacNhanNhapHoc WHERE MaThiSinh=:candidate FOR UPDATE");
+            $stmt->execute(['candidate'=>$maThiSinh]); $old=$stmt->fetch();
+            if ($old) {
+                $stmt=$con->prepare("UPDATE XacNhanNhapHoc SET MaKetQuaXetTuyen=:result,TrangThaiXacNhan=:status,ThoiGianXacNhan=NOW() WHERE MaThiSinh=:candidate");
+                $stmt->execute(['result'=>$maKQ,'candidate'=>$maThiSinh,'status'=>$status]);
+            } else {
+                $stmt=$con->prepare("INSERT INTO XacNhanNhapHoc (MaXacNhan,MaThiSinh,MaKetQuaXetTuyen,TrangThaiXacNhan,ThoiGianXacNhan) VALUES (:id,:candidate,:result,:status,NOW())");
+                $stmt->execute(['id'=>'NNH-'.$maThiSinh,'candidate'=>$maThiSinh,'result'=>$maKQ,'status'=>$status]);
+            }
+            $log = new MNhatKy();
+            $log->log('XacNhanNhapHoc',$_SESSION['user']['MaTaiKhoan'] ?? null,'ThiSinh',$maThiSinh,$old ?: null,$status,'Thí sinh cập nhật xác nhận nhập học');
+            $con->commit(); return true;
+        } catch (Exception $e) {
+            if ($con->inTransaction()) $con->rollBack();
             return false;
         }
-        $sql = "INSERT INTO XacNhanNhapHoc (MaXacNhan, MaThiSinh, MaKetQuaXetTuyen, TrangThaiXacNhan, ThoiGianXacNhan)
-                VALUES (:MaXacNhan, :MaThiSinh, :MaKQ, :TrangThai, NOW())
-                ON DUPLICATE KEY UPDATE TrangThaiXacNhan = :TrangThai, ThoiGianXacNhan = NOW()";
-        $stmt = $con->prepare($sql);
-        return $stmt->execute([
-            'MaXacNhan' => 'NNH-' . $maThiSinh,
-            'MaThiSinh' => $maThiSinh,
-            'MaKQ' => $maKQ,
-            'TrangThai' => $status
-        ]);
     }
-    public function admitSupplementary($candidateId, $schoolId) {
-        $p = new Connect();
-        $con = $p->connect();
-        if (!$con) {
+
+    public function admitSupplementary($candidateId, $schoolId, $actor = null) {
+        $period=new MThoiHan();if(!$period->supplementaryOpen())return false;
+        $p = new Connect(); $con = $p->connect();
+        if (!$con) return false;
+        try {
+            $ownTransaction=!$con->inTransaction();
+            if ($ownTransaction) $con->beginTransaction();
+            $stmt=$con->prepare("SELECT MaTruong FROM TruongTHPT WHERE MaTruong=:id AND TrangThaiHoatDong='HoatDong' FOR UPDATE");
+            $stmt->execute(['id'=>$schoolId]);
+            if (!$stmt->fetch()) throw new RuntimeException('Trường không hợp lệ.');
+            $stmt=$con->prepare("SELECT SoLuong FROM ChiTieuTuyenSinh WHERE MaTruong=:id AND LoaiDien='Thuong' AND TrangThai='HieuLuc' ORDER BY NamHoc DESC LIMIT 1");
+            $stmt->execute(['id'=>$schoolId]); $quota=$stmt->fetchColumn();
+            if ($quota === false) throw new RuntimeException('Chưa có chỉ tiêu.');
+            $stmt=$con->prepare("SELECT COUNT(DISTINCT kq.MaThiSinh) FROM KetQuaXetTuyen kq LEFT JOIN XacNhanNhapHoc xn ON kq.MaKetQuaXetTuyen=xn.MaKetQuaXetTuyen WHERE kq.MaTruong=:id AND kq.KetQua LIKE 'TrungTuyen%' AND (xn.TrangThaiXacNhan IS NULL OR xn.TrangThaiXacNhan!='KhongNhapHoc')");
+            $stmt->execute(['id'=>$schoolId]);
+            if ($stmt->fetchColumn() >= $quota) throw new RuntimeException('Trường đã đủ chỉ tiêu.');
+            $stmt=$con->prepare("SELECT * FROM KetQuaXetTuyen WHERE MaThiSinh=:id FOR UPDATE");
+            $stmt->execute(['id'=>$candidateId]); $old=$stmt->fetch();
+            $stmt=$con->prepare("SELECT COUNT(*) FROM XacNhanNhapHoc WHERE MaThiSinh=:id AND TrangThaiXacNhan='KhongNhapHoc'");$stmt->execute(['id'=>$candidateId]);$cancelled=$stmt->fetchColumn()>0;
+            if (!$old || ($old['KetQua'] !== 'KhongTrungTuyen' && !$cancelled)) throw new RuntimeException('Chỉ nhận thí sinh chưa trúng tuyển hoặc đã hủy nhập học.');
+            $stmt=$con->prepare("UPDATE KetQuaXetTuyen SET MaTruong=:school,MaNguyenVong=NULL,KetQua='TrungTuyenBoSung',DotXetTuyen='BoSung',TrangThaiDuyet='ChoDuyet',TrangThaiCongBo='ChuaCongBo',NgayCongBo=NULL WHERE MaKetQuaXetTuyen=:id");
+            $stmt->execute(['school'=>$schoolId,'id'=>$old['MaKetQuaXetTuyen']]);
+            $stmt=$con->prepare("UPDATE XacNhanNhapHoc SET TrangThaiXacNhan='ChuaXacNhan' WHERE MaThiSinh=:id");$stmt->execute(['id'=>$candidateId]);
+            $log = new MNhatKy();
+            $log->log('XetTuyenBoSung',$actor,'KetQuaXetTuyen',$old['MaKetQuaXetTuyen'],$old,['MaTruong'=>$schoolId,'KetQua'=>'TrungTuyenBoSung'],'Tiếp nhận trong chỉ tiêu còn trống');
+            if ($ownTransaction) $con->commit(); return true;
+        } catch (Exception $e) {
+            if (!empty($ownTransaction) && $con->inTransaction()) $con->rollBack();
             return false;
         }
-        $sql = "UPDATE KetQuaXetTuyen
-                SET MaTruong = :school, KetQua = 'TrungTuyenBoSung', DotXetTuyen = 'BoSung'
-                WHERE MaThiSinh = :id";
-        $stmt = $con->prepare($sql);
-        $kq = $stmt->execute(['school' => $schoolId, 'id' => $candidateId]);
-        return $kq;
     }
 }

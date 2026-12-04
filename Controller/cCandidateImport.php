@@ -34,7 +34,8 @@ class CCandidateImport extends CBase {
             $p = new MNhapHoSo();
             $excel = new MExcel();
             $rows = $excel->read($_FILES['candidate_file'] ?? [], $p->headers());
-            $result = $p->import($rows);
+            $scope = $this->scope($user);
+            $result = $p->import($rows, $scope['unit'], $user['VaiTro']);
             $_SESSION['import_candidates_result_' . $target] = $result;
             if ($result['successCount'] > 0) {
                 $pNhatKy = new MNhatKy();

@@ -30,9 +30,18 @@ class MThiSinh {
             $params['kw'] = '%' . $filter['Keyword'] . '%';
         }
         $sql .= " ORDER BY hs.SoBaoDanh ASC, ts.HoTen ASC";
+        if (isset($filter['Page'])) $sql .= ' LIMIT 20 OFFSET '.((max(1,(int)$filter['Page'])-1)*20);
         $stmt = $con->prepare($sql);
         $stmt->execute($params);
         return $stmt->fetchAll();
+    }
+
+    public function countCandidates($filter = []) {
+        $p=new Connect();$con=$p->connect();if (!$con) return 0;
+        $sql='SELECT COUNT(DISTINCT ts.MaThiSinh) FROM ThiSinh ts LEFT JOIN HoSoThiSinh hs ON ts.MaThiSinh=hs.MaThiSinh WHERE 1=1';$params=[];
+        if (!empty($filter['MaTruongTHCS'])) {$sql.=' AND hs.MaTruongTHCS=:school';$params['school']=$filter['MaTruongTHCS'];}
+        if (!empty($filter['Keyword'])) {$sql.=' AND (ts.HoTen LIKE :q1 OR ts.CCCD LIKE :q2 OR hs.SoBaoDanh LIKE :q3)';$params['q1']=$params['q2']=$params['q3']='%'.$filter['Keyword'].'%';}
+        $stmt=$con->prepare($sql);$stmt->execute($params);return (int)$stmt->fetchColumn();
     }
 
     public function find($id) {
@@ -76,6 +85,7 @@ class MThiSinh {
     }
 
     public function create($tsData, $hsData, $wishes = []) {
+        if ($wishes) {require_once("Model/mThoiHan.php");$period=new MThoiHan();if(!$period->isOpen('HAN-NV'))return false;}
         $pTaiKhoan = new MTaiKhoan();
         $p = new Connect();
         $con = $p->connect();

@@ -9,6 +9,7 @@ require_once("Model/mBaiThi.php");
 require_once("Model/mXetTuyen.php");
 require_once("Model/mPhucKhao.php");
 require_once("Model/mNhatKy.php");
+require_once("Model/mYeuCauHoSo.php");
 
 class CThiSinh extends CBase {
     public function __construct() {
@@ -19,11 +20,7 @@ class CThiSinh extends CBase {
         $pThiSinh = new MThiSinh();
         $user = $this->requireAuth(['ThiSinh', 'Admin']);
         $student = $pThiSinh->findByUserId($user['MaTaiKhoan']);
-        if (!$student) {
-            // Mặc định lấy thí sinh đầu tiên để xem demo nếu tài khoản không match
-            $all = $pThiSinh->all();
-            return $all[0] ?? null;
-        }
+        if (!$student) $this->forbidden();
         return $student;
     }
 
@@ -36,7 +33,10 @@ class CThiSinh extends CBase {
         $scores = $student ? $pBaiThi->getScoresBySBD($student['SoBaoDanh']) : [];
         $admission = $student ? $pXetTuyen->getResultByCandidateId($student['MaThiSinh']) : null;
 
+        $pYeuCau = new MYeuCauHoSo();
         $this->render('index', [
+            'profileRequests' => $pYeuCau->all($student['MaThiSinh']),
+            'profileFields' => $pYeuCau->fields(),
             'title' => 'Cổng Thông Tin Thí Sinh - Tuyển Sinh Lớp 10',
             'student' => $student,
             'wishes' => $wishes,
@@ -49,6 +49,23 @@ class CThiSinh extends CBase {
         $this->index();
     }
 
+    public function profileRequests() {
+        $student=$this->getStudent();$p=new MYeuCauHoSo();
+        $this->render('profile_requests',[
+            'title'=>'Yêu cầu chỉnh sửa hồ sơ',
+            'student'=>$student,
+            'profileFields'=>$p->fields(),
+            'profileRequests'=>$p->all($student['MaThiSinh'])
+        ]);
+    }
+
+    public function requestProfileChange() {
+        $student=$this->getStudent();$p=new MYeuCauHoSo();
+        $ok=$p->send($student['MaThiSinh'],$_POST['field']??'',trim($_POST['new_value']??''),trim($_POST['reason']??''),$_SESSION['user']['MaTaiKhoan']);
+        $this->setFlash($ok?'success':'danger',$ok?'Đã gửi yêu cầu chỉnh sửa hồ sơ.':'Không gửi được: kiểm tra dữ liệu, lý do và giá trị thay đổi.');
+        $this->redirect('thisinh','profileRequests');
+    }
+
     public function preferences() {
         $pNguyenVong = new MNguyenVong();
         $pDonVi = new MDonVi();
@@ -56,7 +73,9 @@ class CThiSinh extends CBase {
         $wishes = $student ? $pNguyenVong->getByCandidateId($student['MaThiSinh']) : [];
         $schools = $pDonVi->getByLoai('THPT');
 
+        $period=new MThoiHan();
         $this->render('preferences', [
+            'registrationOpen'=>$period->isOpen('HAN-NV'),
             'title' => 'Đăng Ký & Điều Chỉnh Nguyện Vọng',
             'student' => $student,
             'wishes' => $wishes,
@@ -74,9 +93,9 @@ class CThiSinh extends CBase {
                 ['order' => 3, 'schoolId' => trim($_POST['nv3'] ?? ''), 'type' => 'Thuong']
             ];
 
-            $res = $pNguyenVong->saveWishes($student['MaThiSinh'], $wishes);
+            $res = $pNguyenVong->saveWishes($student['MaThiSinh'], $wishes, ($_POST['participate'] ?? '1') === '1');
             if ($res['success']) {
-                $this->setFlash('success', 'Lưu đăng ký 3 nguyện vọng thành công!');
+                $this->setFlash('success', $res['message']);
             } else {
                 $this->setFlash('danger', $res['message']);
             }
@@ -114,8 +133,8 @@ class CThiSinh extends CBase {
         $admission = $student ? $pXetTuyen->getResultByCandidateId($student['MaThiSinh']) : null;
         if ($student && $admission) {
             $status = $_POST['status'] ?? 'DaNhapHoc';
-            $pXetTuyen->confirmEnrollment($student['MaThiSinh'], $admission['MaKetQuaXetTuyen'], $status);
-            $this->setFlash('success', 'Xác nhận nhập học thành công!');
+            $ok=$pXetTuyen->confirmEnrollment($student['MaThiSinh'], $admission['MaKetQuaXetTuyen'], $status);
+            $this->setFlash($ok?'success':'danger',$ok?($status==='DaNhapHoc'?'Đã xác nhận nhập học.':'Đã ghi nhận không nhập học.'):'Cần kết quả trúng tuyển đã công bố và đang trong thời hạn nhập học.');
         }
         $this->redirect('thisinh', 'admission');
     }
@@ -156,7 +175,7 @@ class CThiSinh extends CBase {
             if ($pPhucKhao->create($data)) {
                 $this->setFlash('success', 'Đã nộp đơn phúc khảo môn ' . $subject . ' thành công!');
             } else {
-                $this->setFlash('danger', 'Lỗi nộp đơn phúc khảo.');
+                $this->setFlash('danger', 'Không nộp được: môn chưa công bố, đã có đơn hoặc ngoài thời hạn phúc khảo.');
             }
         }
         $this->redirect('thisinh', 'appeal');

@@ -61,6 +61,7 @@
                     <td><?= htmlspecialchars($s['SDT'] ?? '') ?></td>
                     <td><span class="badge badge-success"><?= htmlspecialchars($s['TrangThai']) ?></span></td>
                     <td>
+                        <button class="btn btn-outline btn-sm" type="button" data-school='<?= htmlspecialchars(json_encode($s, JSON_UNESCAPED_UNICODE), ENT_QUOTES) ?>' onclick="openEditSchool(this)">Chỉnh sửa</button>
                         <a href="index.php?controller=admin&action=deleteSchool&id=<?= $s['MaDonVi'] ?>" 
                            class="btn btn-danger btn-sm"
                            onclick="return confirm('Bạn có chắc muốn xóa đơn vị này?')">Xóa</a>
@@ -127,3 +128,17 @@
         </form>
     </div>
 </div>
+
+<div id="modalEditSchool" class="modal-overlay"><div class="modal-content"><div class="modal-header"><h4>Chỉnh sửa đơn vị / trường học</h4><button class="modal-close" type="button" onclick="closeModal('modalEditSchool')">&times;</button></div>
+<form method="post" action="index.php?controller=admin&action=editSchool"><input type="hidden" name="school_id" id="edit-school-id">
+<?php foreach(['school_name'=>'Tên đơn vị','address'=>'Địa chỉ','region'=>'Khu vực','phone'=>'Số điện thoại','email'=>'Email']as$field=>$label): ?><label class="form-label"><?= $label ?></label><input class="form-control" id="edit-school-<?= $field ?>" name="<?= $field ?>" <?= $field==='school_name'?'required':'' ?> type="<?= $field==='email'?'email':'text' ?>"><?php endforeach; ?>
+<button class="btn btn-primary" type="submit">Lưu thay đổi</button></form></div></div>
+<script>
+function openEditSchool(button) {
+    const school=JSON.parse(button.dataset.school);
+    document.getElementById('edit-school-id').value=school.MaDonVi;
+    const fields={school_name:'TenDonVi',address:'DiaChi',region:'KhuVuc',phone:'SDT',email:'Email'};
+    Object.entries(fields).forEach(([input,key])=>document.getElementById('edit-school-'+input).value=school[key]||'');
+    openModal('modalEditSchool');
+}
+</script>

@@ -1,3 +1,4 @@
+<?php $examDataKind='schedules';require("View/shared/create_exam_data.php"); ?>
 <?php $excelKind = "schedules"; require("View/shared/excel_list.php"); ?>
 <?php $excelKind = "proctors"; require("View/shared/excel_list.php"); ?>
 <div class="card">

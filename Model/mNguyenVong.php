@@ -1,4 +1,5 @@
 <?php
+require_once("Model/mThoiHan.php");
 require_once("Model/connect.php");
 /**
  * MODEL: NGUYỆN VỌNG DỰ THI (NguyenVong)
@@ -55,49 +56,34 @@ class MNguyenVong {
         return $stmt->fetchAll();
     }
 
-    public function saveWishes($maThiSinh, $wishes) {
-        $p = new Connect();
-        $con = $p->connect();
-        if (!$con) {
-            return ['success' => false, 'message' => 'Lỗi kết nối CSDL'];
-        }
-
-        // Kiểm tra trường trùng lặp giữa các nguyện vọng
-        $schoolIds = [];
-        foreach ($wishes as $w) {
-            if (empty($w['schoolId'])) continue;
-            if (in_array($w['schoolId'], $schoolIds)) {
-                return ['success' => false, 'message' => 'Các nguyện vọng không được đăng ký cùng một trường THPT!'];
-            }
-            $schoolIds[] = $w['schoolId'];
-        }
-
+    public function saveWishes($maThiSinh, $wishes, $participate = true) {
+        $period=new MThoiHan();if(!$period->isOpen('HAN-NV'))return ['success'=>false,'message'=>'Ngoài thời hạn đăng ký nguyện vọng.'];
+        $p = new Connect();$con=$p->connect();
+        if (!$con) return ['success'=>false,'message'=>'Lỗi kết nối CSDL.'];
         try {
             $con->beginTransaction();
-            $stmtDel = $con->prepare("DELETE FROM NguyenVong WHERE MaThiSinh = :id");
-            $stmtDel->execute(['id' => $maThiSinh]);
-
-            $stmtIns = $con->prepare("INSERT INTO NguyenVong (MaNguyenVong, MaThiSinh, MaTruong, ThuTuNguyenVong, LoaiDien, TrangThai)
-                                     VALUES (:MaNguyenVong, :MaThiSinh, :MaTruong, :ThuTuNguyenVong, :LoaiDien, 'HopLe')");
-
-            foreach ($wishes as $w) {
-                if (empty($w['schoolId'])) continue;
-                $order = intval($w['order']);
-                $code = 'NV-' . $maThiSinh . '-' . $order;
-                $stmtIns->execute([
-                    'MaNguyenVong' => $code,
-                    'MaThiSinh' => $maThiSinh,
-                    'MaTruong' => $w['schoolId'],
-                    'ThuTuNguyenVong' => $order,
-                    'LoaiDien' => $w['type'] ?? 'Thuong'
-                ]);
+            $stmt=$con->prepare('SELECT * FROM HoSoThiSinh WHERE MaThiSinh=:id FOR UPDATE');$stmt->execute(['id'=>$maThiSinh]);$profile=$stmt->fetch();
+            if (!$profile || $profile['TrangThaiHoSo']==='DaKhoa') throw new RuntimeException('Hồ sơ đã khóa hoặc không tồn tại.');
+            $stmt=$con->prepare('SELECT COUNT(*) FROM KetQuaXetTuyen WHERE MaThiSinh=:id');$stmt->execute(['id'=>$maThiSinh]);
+            if ($stmt->fetchColumn()>0) throw new RuntimeException('Đã có kết quả xét tuyển, không thay đổi đăng ký.');
+            $schools=[];$selected=[];$gap=false;
+            if ($participate) {
+                foreach ($wishes as $wish) {
+                    $school=trim($wish['schoolId']);
+                    if ($school==='') {$gap=true;continue;}
+                    if ($gap || in_array($school,$schools,true)) throw new RuntimeException('Nguyện vọng phải liên tục từ NV1 và không trùng trường.');
+                    $stmt=$con->prepare("SELECT MaTruong FROM TruongTHPT WHERE MaTruong=:id AND TrangThaiHoatDong='HoatDong'");$stmt->execute(['id'=>$school]);
+                    if (!$stmt->fetch()) throw new RuntimeException('Trường nguyện vọng không hợp lệ.');
+                    $schools[]=$school;$selected[]=$wish;
+                }
+                if (count($selected)<1 || count($selected)>3) throw new RuntimeException('Chọn từ 1 đến 3 nguyện vọng.');
             }
-
-            $con->commit();
-            return ['success' => true, 'message' => 'Lưu nguyện vọng thành công.'];
-        } catch (Exception $e) {
-            $con->rollBack();
-            return ['success' => false, 'message' => 'Lỗi lưu nguyện vọng: ' . $e->getMessage()];
-        }
+            $stmt=$con->prepare('DELETE FROM NguyenVong WHERE MaThiSinh=:id');$stmt->execute(['id'=>$maThiSinh]);
+            $stmt=$con->prepare("INSERT INTO NguyenVong (MaNguyenVong,MaThiSinh,MaTruong,ThuTuNguyenVong,LoaiDien,TrangThai) VALUES (:id,:student,:school,:nv,'Thuong','HopLe')");
+            foreach ($selected as $index=>$wish) $stmt->execute(['id'=>'NV-'.$maThiSinh.'-'.($index+1),'student'=>$maThiSinh,'school'=>$wish['schoolId'],'nv'=>$index+1]);
+            $stmt=$con->prepare('UPDATE HoSoThiSinh SET DangKyDuThi=:participate WHERE MaThiSinh=:id');$stmt->execute(['participate'=>$participate?1:0,'id'=>$maThiSinh]);
+            require_once("Model/mNhatKy.php");$log=new MNhatKy();$log->log('CapNhatDangKyDuThi',$_SESSION['user']['MaTaiKhoan']??null,'ThiSinh',$maThiSinh,null,['DangKyDuThi'=>$participate,'Truong'=>$schools],'Cập nhật đăng ký và nguyện vọng');
+            $con->commit();return ['success'=>true,'message'=>$participate?'Đã lưu nguyện vọng.':'Đã xác nhận không dự thi.'];
+        } catch (Exception $e) {if ($con->inTransaction()) $con->rollBack();return ['success'=>false,'message'=>$e instanceof PDOException?'Không lưu được đăng ký.':$e->getMessage()];}
     }
 }

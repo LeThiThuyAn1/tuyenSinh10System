@@ -42,6 +42,10 @@
                         <?php else: ?>
                         <span style="color: #64748b; font-size: 13px;">Đã khóa</span>
                         <?php endif; ?>
+                        <?php if (in_array($_SESSION['user']['VaiTro'],['Admin','SoGDDT'],true) && $sub['TrangThaiKhoaDiem']==='DaKhoa' && $sub['TrangThaiCongBo']!=='DaCongBo'): ?>
+                        <form method="post" action="index.php?controller=chamthi&action=publishSubject"><input type="hidden" name="subject" value="<?= htmlspecialchars($sub['MaMonThi']) ?>"><button class="btn btn-primary btn-sm" type="submit">Công bố điểm</button></form>
+                        <?php endif; ?>
+                        <span class="badge badge-info"><?= htmlspecialchars($sub['TrangThaiCongBo']) ?></span>
                     </td>
                 </tr>
                 <?php endforeach; ?>
@@ -87,7 +91,7 @@
                         </span>
                     </td>
                     <td>
-                        <button class="btn btn-outline btn-sm" onclick="openScoreModal('<?= $ex['MaBaiThi'] ?>', '<?= $ex['MaPhach'] ?>', '<?= $ex['DiemVong1'] ?? '' ?>', '<?= $ex['DiemVong2'] ?? '' ?>', '<?= $ex['DiemVong3'] ?? '' ?>')">
+                        <button class="btn btn-outline btn-sm" onclick="openScoreModal('<?= htmlspecialchars($ex['MaPhach'], ENT_QUOTES) ?>', '<?= $ex['MaPhach'] ?>', '<?= $ex['DiemVong1'] ?? '' ?>', '<?= $ex['DiemVong2'] ?? '' ?>', '<?= $ex['DiemVong3'] ?? '' ?>')">
                             <span class="ui-icon icon-edit" aria-hidden="true"></span> Nhập / Sửa Điểm
                         </button>
                     </td>
@@ -147,3 +151,7 @@ function openScoreModal(examId, phach, s1, s2, s3) {
     openModal('modalEnterScore');
 }
 </script>
+
+<form method="get" action="index.php"><input type="hidden" name="controller" value="chamthi"><input type="hidden" name="action" value="<?= isset($currentBag)?'scores':'index' ?>"><?php if(isset($currentBag)): ?><input type="hidden" name="bag_id" value="<?= htmlspecialchars($currentBag) ?>"><?php endif; ?><input class="form-control" name="phach_q" value="<?= htmlspecialchars($examKeyword) ?>" placeholder="Tìm mã phách"><button class="btn btn-outline" type="submit">Tìm mã phách</button></form>
+<p>Tổng <?= (int)$examTotal ?> bài thi — Trang <?= (int)$examPage ?>/<?= (int)$examPages ?></p>
+<?php foreach([-1=>'Trang trước',1=>'Trang sau']as$step=>$label):$page=$examPage+$step;if($page<1||$page>$examPages)continue; ?><a class="btn btn-outline btn-sm" href="index.php?<?= htmlspecialchars(http_build_query(['controller'=>'chamthi','action'=>isset($currentBag)?'scores':'index','bag_id'=>$currentBag??null,'phach_q'=>$examKeyword,'page'=>$page])) ?>"><?= $label ?></a><?php endforeach; ?>

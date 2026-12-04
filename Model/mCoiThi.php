@@ -1,5 +1,6 @@
 <?php
 require_once("Model/connect.php");
+require_once("Model/mNhatKy.php");
 /**
  * MODEL: COI THI & HỘI ĐỒNG THI (DiemThi, HoiDongThi, PhongThi, LichThi, PhanCongCoiThi)
  */
@@ -62,7 +63,7 @@ class MCoiThi {
         if (!$con) {
             return [];
         }
-        $sql = "SELECT pc.*, cb.HoTen AS TenCanBo, cb.MonGiangDay, p.TenPhong, dt.TenDiemThi, m.TenMonThi, lt.NgayThi, lt.BuoiThi, lt.ThoiGianBatDau
+        $sql = "SELECT pc.*, p.MaDiemThi, cb.HoTen AS TenCanBo, cb.MonGiangDay, p.TenPhong, dt.TenDiemThi, m.TenMonThi, lt.NgayThi, lt.BuoiThi, lt.ThoiGianBatDau
                 FROM PhanCongCoiThi pc
                 JOIN CanBo cb ON pc.MaCanBo = cb.MaCanBo
                 JOIN PhongThi p ON pc.MaPhongThi = p.MaPhongThi
@@ -74,53 +75,123 @@ class MCoiThi {
         return $dl->fetchAll();
     }
 
+    public function councilMembers() {
+        $p=new Connect(); $con=$p->connect();
+        if (!$con) return [];
+        return $con->query("SELECT tv.*,hd.TenHoiDong,cb.HoTen FROM ThanhVienHoiDong tv
+            JOIN HoiDongThi hd ON tv.MaHoiDong=hd.MaHoiDong JOIN CanBo cb ON tv.MaCanBo=cb.MaCanBo ORDER BY hd.TenHoiDong,cb.HoTen")->fetchAll();
+    }
+    public function addCouncilMember($council, $officer, $role, $actor) {
+        $p=new Connect(); $con=$p->connect();
+        if (!$con || !in_array($role,['ChuTich','PhoChuTich','ThuKy','UyVien'],true)) return false;
+        try {
+            $con->beginTransaction();
+            $stmt=$con->prepare("SELECT MaHoiDong FROM HoiDongThi WHERE MaHoiDong=:id FOR UPDATE");
+            $stmt->execute(['id'=>$council]); if (!$stmt->fetch()) throw new RuntimeException('Không có hội đồng.');
+            $stmt=$con->prepare("SELECT COUNT(*) FROM ThanhVienHoiDong WHERE MaHoiDong=:council AND MaCanBo=:officer");
+            $stmt->execute(['council'=>$council,'officer'=>$officer]);
+            if ($stmt->fetchColumn()>0) throw new RuntimeException('Thành viên trùng.');
+            $stmt=$con->prepare("SELECT COUNT(*) FROM ThanhVienHoiDong tv JOIN HoiDongThi old ON tv.MaHoiDong=old.MaHoiDong
+                JOIN HoiDongThi target ON target.MaHoiDong=:council
+                WHERE tv.MaCanBo=:officer AND old.MaHoiDong!=target.MaHoiDong
+                AND old.ThoiGianBatDau<target.ThoiGianKetThuc AND target.ThoiGianBatDau<old.ThoiGianKetThuc");
+            $stmt->execute(['council'=>$council,'officer'=>$officer]);if ($stmt->fetchColumn()>0) throw new RuntimeException('Cán bộ có lịch hội đồng trùng.');
+            $data=['id'=>'TV-'.bin2hex(random_bytes(6)),'council'=>$council,'officer'=>$officer,'role'=>$role];
+            $stmt=$con->prepare("INSERT INTO ThanhVienHoiDong (MaThanhVien,MaHoiDong,MaCanBo,VaiTroTrongHoiDong) VALUES (:id,:council,:officer,:role)");
+            $stmt->execute($data);
+            $log=new MNhatKy(); $log->log('ThemThanhVienHoiDong',$actor,'ThanhVienHoiDong',$data['id'],null,$data,'Cấp phạm vi theo hội đồng');
+            $con->commit(); return true;
+        } catch (Exception $e) { if ($con->inTransaction()) $con->rollBack(); return false; }
+    }
+    public function removeCouncilMember($id, $actor) {
+        $p=new Connect(); $con=$p->connect(); if (!$con) return false;
+        try {
+            $con->beginTransaction();
+            $stmt=$con->prepare("SELECT * FROM ThanhVienHoiDong WHERE MaThanhVien=:id FOR UPDATE");
+            $stmt->execute(['id'=>$id]); $old=$stmt->fetch(); if (!$old) throw new RuntimeException('Không có thành viên.');
+            $stmt=$con->prepare("DELETE FROM ThanhVienHoiDong WHERE MaThanhVien=:id"); $stmt->execute(['id'=>$id]);
+            $log=new MNhatKy(); $log->log('XoaThanhVienHoiDong',$actor,'ThanhVienHoiDong',$id,$old,null,'Thu hồi phạm vi hội đồng');
+            $con->commit(); return true;
+        } catch (Exception $e) { if ($con->inTransaction()) $con->rollBack(); return false; }
+    }
+
+    public function finalizeCouncil($id,$actor) {
+        $p=new Connect();$con=$p->connect();if (!$con) return false;
+        try {
+            $con->beginTransaction();$stmt=$con->prepare('SELECT * FROM HoiDongThi WHERE MaHoiDong=:id FOR UPDATE');$stmt->execute(['id'=>$id]);$council=$stmt->fetch();
+            if (!$council || !$council['ThoiGianBatDau'] || !$council['ThoiGianKetThuc']) throw new RuntimeException('Thiếu thông tin thời gian.');
+            $stmt=$con->prepare("SELECT COUNT(DISTINCT VaiTroTrongHoiDong) FROM ThanhVienHoiDong WHERE MaHoiDong=:id AND VaiTroTrongHoiDong IN ('ChuTich','PhoChuTich','ThuKy')");$stmt->execute(['id'=>$id]);
+            if ((int)$stmt->fetchColumn()!==3) throw new RuntimeException('Thiếu Chủ tịch, Phó chủ tịch hoặc Thư ký.');
+            $stmt=$con->prepare("UPDATE HoiDongThi SET TrangThai='HoatDong' WHERE MaHoiDong=:id");$stmt->execute(['id'=>$id]);
+            $log=new MNhatKy();$log->log('ThanhLapHoiDong',$actor,'HoiDongThi',$id,$council,'HoatDong','Xác nhận đủ thành phần hội đồng');$con->commit();return true;
+        } catch (Exception $e) {if ($con->inTransaction()) $con->rollBack();return false;}
+    }
+
     public function checkConflict($maCanBo, $maLichThi) {
-        $p = new Connect();
-        $con = $p->connect();
-        if (!$con) {
-            return false;
-        }
-        $sql = "SELECT * FROM PhanCongCoiThi WHERE MaCanBo = :cb AND MaLichThi = :lt AND TrangThai = 'DaPhanCong'";
-        $stmt = $con->prepare($sql);
-        $stmt->execute(['cb' => $maCanBo, 'lt' => $maLichThi]);
-        return $stmt->fetch() !== false;
+        $p = new Connect(); $con = $p->connect();
+        if (!$con) return true;
+        $stmt = $con->prepare("SELECT COUNT(*) FROM PhanCongCoiThi pc
+            JOIN LichThi old ON pc.MaLichThi=old.MaLichThi
+            JOIN LichThi target ON target.MaLichThi=:schedule
+            WHERE pc.MaCanBo=:officer AND pc.TrangThai='DaPhanCong'
+                AND old.NgayThi=target.NgayThi
+                AND old.ThoiGianBatDau < ADDTIME(target.ThoiGianBatDau, SEC_TO_TIME(target.ThoiLuongPhut*60))
+                AND target.ThoiGianBatDau < ADDTIME(old.ThoiGianBatDau, SEC_TO_TIME(old.ThoiLuongPhut*60))");
+        $stmt->execute(['schedule'=>$maLichThi,'officer'=>$maCanBo]);
+        return (int)$stmt->fetchColumn() > 0;
     }
 
-    public function assignProctor($data) {
-        $p = new Connect();
-        $con = $p->connect();
-        if (!$con) {
-            return ['success' => false, 'message' => 'Lỗi kết nối CSDL'];
+    public function assignProctor($data, $actor = null) {
+        $p = new Connect(); $con = $p->connect();
+        if (!$con) return ['success'=>false,'message'=>'Lỗi kết nối CSDL'];
+        try {
+            $ownTransaction = !$con->inTransaction();
+            if ($ownTransaction) $con->beginTransaction();
+            $stmt = $con->prepare("SELECT MaCanBo FROM CanBo WHERE MaCanBo=:id AND TrangThai != 'KhongHoatDong' FOR UPDATE");
+            $stmt->execute(['id'=>$data['MaCanBo']]);
+            if (!$stmt->fetch()) throw new RuntimeException('Cán bộ không hợp lệ.');
+            if (!in_array($data['VaiTroCoiThi'], ['GiamThi_1','GiamThi_2','GiamSat'], true)) throw new RuntimeException('Vai trò coi thi không hợp lệ.');
+            $stmt=$con->prepare('SELECT MaPhongThi FROM PhongThi WHERE MaPhongThi=:id FOR UPDATE');$stmt->execute(['id'=>$data['MaPhongThi']]);
+            if (!$stmt->fetch()) throw new RuntimeException('Phòng thi không tồn tại.');
+            if ($this->checkConflict($data['MaCanBo'], $data['MaLichThi'])) throw new RuntimeException('Cán bộ đã có lịch coi thi trùng giờ.');
+            $stmt = $con->prepare("SELECT COUNT(*) FROM PhanCongCoiThi WHERE MaPhongThi=:room AND MaLichThi=:schedule AND VaiTroCoiThi=:role AND TrangThai='DaPhanCong'");
+            $stmt->execute(['room'=>$data['MaPhongThi'],'schedule'=>$data['MaLichThi'],'role'=>$data['VaiTroCoiThi']]);
+            if ($stmt->fetchColumn() > 0) throw new RuntimeException('Phòng thi đã có người đảm nhiệm vai trò này.');
+            if ($data['VaiTroCoiThi']!=='GiamSat') {
+                $stmt=$con->prepare("SELECT COUNT(*) FROM PhanCongCoiThi pc JOIN LichThi current ON pc.MaLichThi=current.MaLichThi
+                    JOIN LichThi target ON target.MaLichThi=:schedule WHERE pc.MaPhongThi=:room AND pc.TrangThai='DaPhanCong'
+                    AND pc.VaiTroCoiThi IN ('GiamThi_1','GiamThi_2') AND current.NgayThi=target.NgayThi AND current.BuoiThi=target.BuoiThi");
+                $stmt->execute(['schedule'=>$data['MaLichThi'],'room'=>$data['MaPhongThi']]);if ($stmt->fetchColumn()>=2) throw new RuntimeException('Phòng đã đủ hai giám thị trong buổi thi.');
+            }
+            $stmt = $con->prepare("INSERT INTO PhanCongCoiThi (MaPhanCong,MaCanBo,MaPhongThi,MaLichThi,VaiTroCoiThi,TrangThai) VALUES (:id,:officer,:room,:schedule,:role,'DaPhanCong')");
+            $stmt->execute(['id'=>$data['MaPhanCong'],'officer'=>$data['MaCanBo'],'room'=>$data['MaPhongThi'],'schedule'=>$data['MaLichThi'],'role'=>$data['VaiTroCoiThi']]);
+            $log = new MNhatKy();
+            $log->log('PhanCongCoiThi',$actor,'PhanCongCoiThi',$data['MaPhanCong'],null,$data,'Phân công cán bộ coi thi');
+            if ($ownTransaction) $con->commit();
+            return ['success'=>true,'message'=>'Phân công cán bộ coi thi thành công.'];
+        } catch (Exception $e) {
+            if (!empty($ownTransaction) && $con->inTransaction()) $con->rollBack();
+            return ['success'=>false,'message'=>$e instanceof RuntimeException ? $e->getMessage() : 'Không lưu được phân công.'];
         }
-
-        // Kiểm tra trùng lịch
-        if ($this->checkConflict($data['MaCanBo'], $data['MaLichThi'])) {
-            return ['success' => false, 'message' => 'Cảnh báo: Cán bộ này đã được phân công tại một phòng thi khác cùng buổi thi!'];
-        }
-
-        $sql = "INSERT INTO PhanCongCoiThi (MaPhanCong, MaCanBo, MaPhongThi, MaLichThi, VaiTroCoiThi, TrangThai)
-                VALUES (:MaPhanCong, :MaCanBo, :MaPhongThi, :MaLichThi, :VaiTroCoiThi, 'DaPhanCong')";
-        $stmt = $con->prepare($sql);
-        $ok = $stmt->execute([
-            'MaPhanCong' => $data['MaPhanCong'],
-            'MaCanBo' => $data['MaCanBo'],
-            'MaPhongThi' => $data['MaPhongThi'],
-            'MaLichThi' => $data['MaLichThi'],
-            'VaiTroCoiThi' => $data['VaiTroCoiThi'] ?? 'GiamThi_1'
-        ]);
-
-        return $ok 
-            ? ['success' => true, 'message' => 'Phân công cán bộ coi thi thành công.']
-            : ['success' => false, 'message' => 'Lỗi lưu phân công.'];
     }
 
-    public function deleteAssignment($id) {
-        $p = new Connect();
-        $con = $p->connect();
-        if (!$con) {
+    public function deleteAssignment($id, $actor = null) {
+        $p = new Connect(); $con = $p->connect();
+        if (!$con) return false;
+        try {
+            $ownTransaction = !$con->inTransaction();
+            if ($ownTransaction) $con->beginTransaction();
+            $stmt = $con->prepare("SELECT * FROM PhanCongCoiThi WHERE MaPhanCong=:id FOR UPDATE");
+            $stmt->execute(['id'=>$id]); $old=$stmt->fetch();
+            if (!$old) throw new RuntimeException('Không có phân công.');
+            $stmt = $con->prepare("UPDATE PhanCongCoiThi SET TrangThai='DaHuy',LyDoHuy='Hủy bởi người quản lý' WHERE MaPhanCong=:id");
+            $stmt->execute(['id'=>$id]);
+            $log = new MNhatKy();
+            $log->log('HuyPhanCongCoiThi',$actor,'PhanCongCoiThi',$id,$old,'DaHuy','Hủy phân công coi thi');
+            if ($ownTransaction) $con->commit(); return true;
+        } catch (Exception $e) {
+            if (!empty($ownTransaction) && $con->inTransaction()) $con->rollBack();
             return false;
         }
-        $stmt = $con->prepare("DELETE FROM PhanCongCoiThi WHERE MaPhanCong = :id");
-        return $stmt->execute(['id' => $id]);
     }
 }

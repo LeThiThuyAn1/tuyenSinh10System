@@ -86,11 +86,29 @@ class CAuth extends CBase {
         $this->redirect('auth', 'login');
     }
 
+    public function changePassword() {
+        $this->requireAuth();$this->render('password',['title'=>'Đổi mật khẩu']);
+    }
+    public function updatePassword() {
+        $user=$this->requireAuth();$password=$_POST['new_password']??'';$current=$_POST['current_password']??'';
+        if (!is_string($password)||!is_string($current)||$password!==($_POST['confirm_password']??'')) {
+            $this->setFlash('danger','Mật khẩu xác nhận không khớp.');$this->redirect('auth','changePassword');
+        }
+        $p=new MTaiKhoan();$ok=$p->setPassword($user['MaTaiKhoan'],$password,$user['MaTaiKhoan'],$current);
+        if ($ok) session_regenerate_id(true);
+        $this->setFlash($ok?'success':'danger',$ok?'Đã đổi mật khẩu.':'Mật khẩu hiện tại sai hoặc mật khẩu mới không đủ 8–72 byte.');$this->redirect('auth','changePassword');
+    }
+
     public function logout() {
         $pNhatKy = new MNhatKy();
         if (isset($_SESSION['user'])) {
             $pNhatKy->log('DangXuat', $_SESSION['user']['MaTaiKhoan'], 'TaiKhoan', $_SESSION['user']['MaTaiKhoan'], null, null, 'Nguoi dung dang xuat');
             unset($_SESSION['user']);
+        }
+        $_SESSION=[];
+        if (ini_get('session.use_cookies')) {
+            $params=session_get_cookie_params();
+            setcookie(session_name(),'',time()-3600,$params['path'],$params['domain'],$params['secure'],$params['httponly']);
         }
         session_destroy();
         header("Location: index.php?controller=auth&action=login");

@@ -15,6 +15,7 @@
                onclick="return confirm('Chạy thuật toán xét tuyển tự động cho toàn bộ kỳ thi?')">
                 <span class="ui-icon icon-gear" aria-hidden="true"></span> Chạy Xét Tuyển Tự Động
             </a>
+            <form method="post" action="index.php?controller=sogddt&action=approveAdmission"><button class="btn btn-outline" type="submit" onclick="return confirm('Duyệt toàn bộ kết quả xét tuyển?')">Duyệt kết quả</button></form>
             <a href="index.php?controller=sogddt&action=publish" 
                class="btn btn-success" 
                onclick="return confirm('Công bố kết quả trúng tuyển và điểm chuẩn đến toàn bộ thí sinh?')">
@@ -101,6 +102,7 @@
                 $grouped = [];
                 foreach ($cutoffs as $c) {
                     $grouped[$c['MaTruong']][$c['ThuTuNguyenVong']] = $c['MucDiem'];
+                    $cutoffStatus[$c['MaTruong']]=$c['TrangThai'];
                 }
                 foreach ($admissionCounts as $schoolCount):
                     $scores = $grouped[$schoolCount['MaTruong']] ?? [];
@@ -126,7 +128,7 @@
                             <span class="badge badge-danger">Vượt <?= -$remaining ?></span>
                         <?php endif; ?>
                     </td>
-                    <td><span class="badge badge-info"><?= empty($scores) ? 'Chưa có điểm chuẩn' : 'Đã có điểm chuẩn' ?></span></td>
+                    <td><span class="badge badge-info"><?= empty($scores) ? 'Chưa có điểm chuẩn' : (($cutoffStatus[$schoolCount['MaTruong']]??'')==='ChinhThuc'?'Chính thức':'Tạm thời') ?></span></td>
                 </tr>
                 <?php endforeach; ?>
             </tbody>
@@ -148,7 +150,7 @@
                     <th>Điểm Xét Tuyển</th>
                     <th>Trường Trúng Tuyển</th>
                     <th>Kết Quả Xét Tuyển</th>
-                    <th>Trạng Thái Công Bố</th>
+                    <th>Phê Duyệt / Công Bố</th>
                     <th>Xác Nhận Nhập Học</th>
                 </tr>
             </thead>
@@ -167,7 +169,7 @@
                     </td>
                     <td>
                         <span class="badge <?= $r['TrangThaiCongBo'] === 'DaCongBo' ? 'badge-success' : 'badge-warning' ?>">
-                            <?= htmlspecialchars($r['TrangThaiCongBo']) ?>
+                            <?= htmlspecialchars($r['TrangThaiDuyet'].' / '.$r['TrangThaiCongBo']) ?>
                         </span>
                     </td>
                     <td>
@@ -181,3 +183,8 @@
         </table>
     </div>
 </div>
+
+<p>Tổng <?= (int)$resultTotal ?> kết quả — Trang <?= (int)$resultPage ?>/<?= (int)$resultPages ?></p>
+<?php foreach ([-1=>'Trang trước',1=>'Trang sau'] as $step=>$label): $page=$resultPage+$step;if($page<1||$page>$resultPages)continue; ?>
+<a class="btn btn-outline btn-sm" href="index.php?<?= htmlspecialchars(http_build_query(['controller'=>'sogddt','action'=>'admission','result_page'=>$page,'school_id'=>$schoolId,'wish_order'=>$wishOrder])) ?>"><?= $label ?></a>
+<?php endforeach; ?>

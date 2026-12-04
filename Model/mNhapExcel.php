@@ -1,9 +1,12 @@
 <?php
+require_once("Model/mThoiHan.php");
 require_once("Model/connect.php");
 require_once("Model/mBaiThi.php");
 require_once("Model/mCoiThi.php");
 require_once("Model/mPhucKhao.php");
 require_once("Model/mNhatKy.php");
+require_once("Model/mQuyen.php");
+require_once("Model/mXetTuyen.php");
 /** Danh sách mẫu và xử lý các chức năng nhập Excel còn lại. */
 class MNhapExcel {
     public function formats() {
@@ -32,7 +35,7 @@ class MNhapExcel {
             'appeals'=>['title'=>'kết quả phúc khảo', 'page'=>['phuckhao','index'], 'roles'=>['Admin','ThuKyPhucKhao','HoiDongPhucKhao'],
                 'headers'=>['MaPhucKhao','DiemMoi','MaCanBo','GhiChu'],
                 'sample'=>['PK-001','8.5','CB-05','Đã đối chiếu biên bản phúc khảo']],
-            'wishes'=>['title'=>'nguyện vọng thí sinh', 'page'=>['sogddt','admission'], 'roles'=>['Admin','SoGDDT'],
+            'wishes'=>['title'=>'nguyện vọng thí sinh', 'page'=>['sogddt','admission'], 'roles'=>['Admin','SoGDDT','THCS'],
                 'headers'=>['SoBaoDanh','NV1','NV2','NV3'],
                 'sample'=>['900001','THPT-01','THPT-02','THPT-03']],
             'supplementary'=>['title'=>'xét tuyển bổ sung', 'page'=>['thpt','supplementary'], 'roles'=>['Admin','THPT'],
@@ -43,6 +46,17 @@ class MNhapExcel {
     public function import($kind, $rows, $actor) {
         $format = $this->formats()[$kind];
         $result = ['successCount'=>0, 'errors'=>[]];
+        $sourceLines=[];
+        if ($kind==='supplementary') {
+            $p=new Connect();$con=$p->connect();$sorted=[];
+            $stmt=$con?$con->prepare('SELECT kq.DiemXetTuyen FROM KetQuaXetTuyen kq JOIN HoSoThiSinh hs ON kq.MaThiSinh=hs.MaThiSinh WHERE hs.SoBaoDanh=:sbd LIMIT 1'):null;
+            for ($line=1;$line<count($rows);$line++) {
+                $score=-1;if ($stmt) {$stmt->execute(['sbd'=>trim((string)($rows[$line][0]??''))]);$found=$stmt->fetchColumn();if($found!==false)$score=(float)$found;}
+                $sorted[]=['row'=>$rows[$line],'line'=>$line+1,'score'=>$score];
+            }
+            usort($sorted,function($a,$b){return $b['score']<=>$a['score'] ?: $a['line']<=>$b['line'];});
+            $rows=[$rows[0]];foreach($sorted as $item){$rows[]=$item['row'];$sourceLines[count($rows)-1]=$item['line'];}
+        }
         $seen = [];
         for ($i=1; $i<count($rows); $i++) {
             $row = array_map(function ($value) { return trim((string)$value); }, $rows[$i]);
@@ -60,7 +74,7 @@ class MNhapExcel {
                 $result['successCount']++;
             } catch (Exception $e) {
                 $message = $e instanceof PDOException ? 'Mã bị trùng, mã tham chiếu không tồn tại hoặc dữ liệu không lưu được.' : $e->getMessage();
-                $result['errors'][] = ['line'=>$i+1, 'message'=>$message];
+                $result['errors'][] = ['line'=>$sourceLines[$i]??($i+1), 'message'=>$message];
             }
         }
         return $result;
@@ -93,12 +107,36 @@ class MNhapExcel {
     public function save($kind, $d, $actor) {
         foreach ($d as $field=>$value) {
             if ($value === '' && !in_array($field, ['DiemVong3','NV2','NV3'], true)) throw new RuntimeException('Thiếu cột bắt buộc: '.$field.'.');
+            if (str_starts_with($field,'Ma') && !preg_match('/^[A-Za-z0-9_-]{1,50}$/',$value)) throw new RuntimeException('Mã '.$field.' chỉ gồm chữ, số, gạch ngang hoặc gạch dưới, tối đa 50 ký tự.');
             if (mb_strlen($value) > 500) throw new RuntimeException('Nội dung cột '.$field.' quá dài.');
         }
         $p=new Connect(); $con=$p->connect();
         if (!$con) throw new RuntimeException('Không kết nối được CSDL.');
         try {
             $con->beginTransaction();
+            $stmt=$con->prepare("SELECT * FROM TaiKhoan WHERE MaTaiKhoan=:id AND TrangThai='KichHoat'");$stmt->execute(['id'=>$actor]);$user=$stmt->fetch();
+            if (!$user || !in_array($user['VaiTro'],$this->formats()[$kind]['roles'],true)) throw new RuntimeException('Không có quyền nhập danh sách này.');
+            $pQuyen=new MQuyen();$scope=$pQuyen->getScope($user);
+            if (!in_array($user['VaiTro'],['Admin','SoGDDT'],true)) {
+                if ($kind==='scores') {
+                    $stmt=$con->prepare('SELECT MaBi FROM BaiThi WHERE MaPhach=:id');$stmt->execute(['id'=>$d['MaPhach']]);
+                    if (!in_array($stmt->fetchColumn(),$scope['bags'],true)) throw new RuntimeException('Bì bài ngoài phạm vi chấm được phân công.');
+                }
+                if ($kind==='proctors') {
+                    $room=$this->exists($con,'PhongThi','MaPhongThi',$d['MaPhongThi']);
+                    if (!in_array($room['MaDiemThi'],$scope['sites'],true)) throw new RuntimeException('Phòng thi ngoài phạm vi hội đồng.');
+                }
+                if ($kind==='appeals') {
+                    $stmt=$con->prepare('SELECT pt.MaDiemThi FROM PhucKhao pk JOIN HoSoThiSinh hs ON pk.MaThiSinh=hs.MaThiSinh JOIN PhongThi pt ON hs.MaPhongThi=pt.MaPhongThi WHERE pk.MaPhucKhao=:id');$stmt->execute(['id'=>$d['MaPhucKhao']]);
+                    if (!in_array($stmt->fetchColumn(),$scope['sites'],true)) throw new RuntimeException('Đơn phúc khảo ngoài phạm vi.');
+                    $d['MaCanBo']=$scope['officer'];
+                }
+                if ($kind==='supplementary' && (!$scope['unit']||$d['MaTruong']!==$scope['unit'])) throw new RuntimeException('Chỉ được tiếp nhận vào trường của bạn.');
+                if ($kind==='wishes') {
+                    $profile=$this->exists($con,'HoSoThiSinh','SoBaoDanh',$d['SoBaoDanh']);
+                    if (!$scope['unit']||$profile['MaTruongTHCS']!==$scope['unit']) throw new RuntimeException('Thí sinh không thuộc trường THCS của bạn.');
+                }
+            }
             $old=null;
             switch ($kind) {
                 case 'quotas':
@@ -125,6 +163,8 @@ class MNhapExcel {
                 case 'councils':
                     if (!in_array($d['LoaiHoiDong'],['CoiThi','ChamThi','PhucKhao'],true)) throw new RuntimeException('Loại hội đồng không hợp lệ.');
                     $this->exists($con,'DiemThi','MaDiemThi',$d['MaDiemThi']);
+                    $stmt=$con->prepare('SELECT COUNT(*) FROM HoiDongThi WHERE MaDiemThi=:site AND LoaiHoiDong=:type');$stmt->execute(['site'=>$d['MaDiemThi'],'type'=>$d['LoaiHoiDong']]);
+                    if ($stmt->fetchColumn()>0) throw new RuntimeException('Điểm thi đã có hội đồng cùng loại.');
                     $d['ThoiGianBatDau']=$this->dateValue($d['ThoiGianBatDau'],'Y-m-d H:i:s');
                     $d['ThoiGianKetThuc']=$this->dateValue($d['ThoiGianKetThuc'],'Y-m-d H:i:s');
                     if ($d['ThoiGianKetThuc']<$d['ThoiGianBatDau']) throw new RuntimeException('Thời gian kết thúc phải sau thời gian bắt đầu.');
@@ -161,7 +201,7 @@ class MNhapExcel {
                     $stmt->execute(['id'=>$d['MaPhach']]);$old=$stmt->fetch();
                     if (!$old || $old['TrangThaiKhoaDiem']==='DaKhoa') throw new RuntimeException('Mã phách không tồn tại hoặc môn đã khóa điểm.');
                     $pBaiThi=new MBaiThi();
-                    if (!$pBaiThi->updateScore($old['MaBaiThi'],$d['DiemVong1'],$d['DiemVong2'],$d['DiemVong3']===''?null:$d['DiemVong3'],$d['LyDo'])) throw new RuntimeException('Không lưu được điểm.');
+                    if (!$pBaiThi->updateScore($old['MaBaiThi'],$d['DiemVong1'],$d['DiemVong2'],$d['DiemVong3']===''?null:$d['DiemVong3'],$d['LyDo'],$actor)) throw new RuntimeException('Không lưu được điểm.');
                     break;
                 case 'appeals':
                     if (!is_numeric($d['DiemMoi']) || $d['DiemMoi']<0 || $d['DiemMoi']>10) throw new RuntimeException('Điểm phúc khảo phải từ 0 đến 10.');
@@ -169,9 +209,10 @@ class MNhapExcel {
                     if (!in_array($old['TrangThai'],['ChoXuLy','DangCham'],true)) throw new RuntimeException('Đơn đã xử lý hoặc bị từ chối, không ghi đè.');
                     $this->exists($con,'CanBo','MaCanBo',$d['MaCanBo']);
                     $pPhucKhao=new MPhucKhao();
-                    if (!$pPhucKhao->updateResult($d['MaPhucKhao'],$d['DiemMoi'],$d['GhiChu'],$d['MaCanBo'])) throw new RuntimeException('Không lưu được kết quả phúc khảo.');
+                    if (!$pPhucKhao->updateResult($d['MaPhucKhao'],$d['DiemMoi'],$d['GhiChu'],$d['MaCanBo'],$actor)) throw new RuntimeException('Không lưu được kết quả phúc khảo.');
                     break;
                 case 'wishes':
+                    $period=new MThoiHan();if(!$period->isOpen('HAN-NV'))throw new RuntimeException('Ngoài thời hạn đăng ký nguyện vọng.');
                     $student=$this->exists($con,'HoSoThiSinh','SoBaoDanh',$d['SoBaoDanh']);
                     $stmt=$con->prepare('SELECT COUNT(*) FROM KetQuaXetTuyen WHERE MaThiSinh=:id');$stmt->execute(['id'=>$student['MaThiSinh']]);
                     if ($stmt->fetchColumn()>0) throw new RuntimeException('Thí sinh đã có kết quả xét tuyển, không thay đổi nguyện vọng.');
@@ -186,14 +227,8 @@ class MNhapExcel {
                     break;
                 case 'supplementary':
                     $student=$this->exists($con,'HoSoThiSinh','SoBaoDanh',$d['SoBaoDanh']);
-                    $stmt=$con->prepare("SELECT MaTruong FROM TruongTHPT WHERE MaTruong=:id AND TrangThaiHoatDong='HoatDong' FOR UPDATE");$stmt->execute(['id'=>$d['MaTruong']]);
-                    if (!$stmt->fetch()) throw new RuntimeException('Trường THPT không hợp lệ.');
-                    $stmt=$con->prepare("SELECT SoLuong FROM ChiTieuTuyenSinh WHERE MaTruong=:id AND LoaiDien='Thuong' AND TrangThai='HieuLuc' ORDER BY NamHoc DESC LIMIT 1");$stmt->execute(['id'=>$d['MaTruong']]);$quota=$stmt->fetchColumn();
-                    $stmt=$con->prepare("SELECT COUNT(DISTINCT MaThiSinh) FROM KetQuaXetTuyen WHERE MaTruong=:id AND KetQua LIKE 'TrungTuyen%'");$stmt->execute(['id'=>$d['MaTruong']]);
-                    if ($quota===false || $stmt->fetchColumn()>=(int)$quota) throw new RuntimeException('Trường chưa có chỉ tiêu hoặc đã đủ chỉ tiêu.');
-                    $stmt=$con->prepare("SELECT * FROM KetQuaXetTuyen WHERE MaThiSinh=:id FOR UPDATE");$stmt->execute(['id'=>$student['MaThiSinh']]);$old=$stmt->fetch();
-                    if (!$old || $old['KetQua']!=='KhongTrungTuyen') throw new RuntimeException('Chỉ nhận thí sinh có kết quả chưa trúng tuyển.');
-                    $stmt=$con->prepare("UPDATE KetQuaXetTuyen SET MaTruong=:school,MaNguyenVong=NULL,KetQua='TrungTuyenBoSung',DotXetTuyen='BoSung' WHERE MaKetQuaXetTuyen=:id");$stmt->execute(['school'=>$d['MaTruong'],'id'=>$old['MaKetQuaXetTuyen']]);
+                    $pXetTuyen=new MXetTuyen();
+                    if (!$pXetTuyen->admitSupplementary($student['MaThiSinh'],$d['MaTruong'],$actor)) throw new RuntimeException('Không tiếp nhận được: thí sinh đã trúng tuyển, trường đủ hoặc chưa có chỉ tiêu.');
                     break;
                 default: throw new RuntimeException('Chức năng nhập không hợp lệ.');
             }

@@ -41,7 +41,10 @@ class CAdmin extends CBase {
             unset($_SESSION['related_delete_staff']);
         }
 
+        $pTaiKhoan=new MTaiKhoan();
+        $accounts=$pTaiKhoan->accountPage(trim($_GET['account_q']??''),(int)($_GET['account_page']??1));
         $this->render('users', [
+            'accounts'=>$accounts,
             'title' => 'Quản Lý Nhân Sự & Phân Quyền',
             'staffList' => $staffList,
             'units' => $units,
@@ -269,6 +272,21 @@ class CAdmin extends CBase {
         $this->redirect('admin', 'users');
     }
 
+    public function setAccountStatus() {
+        $user=$this->requireAuth(['Admin']);$p=new MTaiKhoan();$ok=$p->setAccountStatus($_POST['account_id']??'',$_POST['status']??'',$user['MaTaiKhoan']);
+        $this->setFlash($ok?'success':'danger',$ok?'Đã cập nhật trạng thái tài khoản.':'Không cập nhật được: không được tự khóa hoặc khóa quản trị viên cuối cùng.');$this->redirect('admin','users');
+    }
+
+    public function resetPassword() {
+        $user=$this->requireAuth(['Admin']);$p=new MTaiKhoan();
+        $password=bin2hex(random_bytes(6));
+        if ($p->setPassword($_POST['account_id']??'',$password,$user['MaTaiKhoan'])) {
+            $_SESSION['new_password_once']=$password;
+            $this->setFlash('success','Đã đặt lại mật khẩu. Ghi lại mật khẩu mới bên dưới để bàn giao cho tài khoản.');
+        } else $this->setFlash('danger','Không đặt lại được mật khẩu.');
+        $this->redirect('admin','users');
+    }
+
     public function schools() {
         $pDonVi = new MDonVi();
         $this->requireAuth(['Admin']);
@@ -338,6 +356,14 @@ class CAdmin extends CBase {
             }
         }
         $this->redirect('admin', 'schools');
+    }
+
+    public function editSchool() {
+        $user=$this->requireAuth(['Admin']);$p=new MDonVi();$id=$_POST['school_id']??'';$old=$p->find($id);
+        $data=['TenDonVi'=>trim($_POST['school_name']??''),'DiaChi'=>trim($_POST['address']??''),'KhuVuc'=>trim($_POST['region']??''),'SDT'=>trim($_POST['phone']??''),'Email'=>trim($_POST['email']??'')];
+        $ok=$old && $p->update($id,$data);
+        if ($ok) {$log=new MNhatKy();$log->log('CapNhatDonVi',$user['MaTaiKhoan'],'DonVi',$id,$old,$data,'Chỉnh sửa thông tin đơn vị');}
+        $this->setFlash($ok?'success':'danger',$ok?'Đã cập nhật đơn vị.':'Không cập nhật được: kiểm tra tên, địa chỉ, điện thoại và email.');$this->redirect('admin','schools');
     }
 
     public function deleteSchool() {

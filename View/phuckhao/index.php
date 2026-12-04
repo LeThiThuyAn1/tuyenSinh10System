@@ -8,8 +8,7 @@
             <thead>
                 <tr>
                     <th>Mã Đơn</th>
-                    <th>SBD</th>
-                    <th>Họ và Tên</th>
+                    <th>Mã phách</th>
                     <th>Môn Thi</th>
                     <th>Điểm Gốc</th>
                     <th>Điểm Sau Phúc Khảo</th>
@@ -21,14 +20,13 @@
             <tbody>
                 <?php if (empty($appeals)): ?>
                 <tr>
-                    <td colspan="9" style="text-align: center; color: #94a3b8; padding: 24px;">Hiện chưa có đơn phúc khảo nào cần xử lý.</td>
+                    <td colspan="8" style="text-align: center; color: #94a3b8; padding: 24px;">Hiện chưa có đơn phúc khảo nào cần xử lý.</td>
                 </tr>
                 <?php else: ?>
                     <?php foreach ($appeals as $pk): ?>
                     <tr>
                         <td><code><?= htmlspecialchars($pk['MaPhucKhao']) ?></code></td>
-                        <td><?= htmlspecialchars($pk['SoBaoDanh']) ?></td>
-                        <td><strong><?= htmlspecialchars($pk['HoTen']) ?></strong></td>
+                        <td><strong><?= htmlspecialchars($pk['MaPhach']) ?></strong></td>
                         <td><span class="badge badge-info"><?= htmlspecialchars($pk['TenMonThi']) ?></span></td>
                         <td><strong style="color: #64748b;"><?= htmlspecialchars($pk['DiemTruocPhucKhao']) ?></strong></td>
                         <td>
@@ -43,7 +41,7 @@
                         </td>
                         <td><?= htmlspecialchars($pk['TenCanBoXuLy'] ?? '—') ?></td>
                         <td>
-                            <button class="btn btn-primary btn-sm" onclick="openAppealModal('<?= $pk['MaPhucKhao'] ?>', '<?= $pk['HoTen'] ?>', '<?= $pk['TenMonThi'] ?>', '<?= $pk['DiemTruocPhucKhao'] ?>')">
+                            <button class="btn btn-primary btn-sm" onclick="openAppealModal('<?= $pk['MaPhucKhao'] ?>', '<?= htmlspecialchars($pk['MaPhach'], ENT_QUOTES) ?>', '<?= $pk['TenMonThi'] ?>', '<?= $pk['DiemTruocPhucKhao'] ?>')">
                                 <span class="ui-icon icon-edit" aria-hidden="true"></span> Ghi Nhận Điểm
                             </button>
                         </td>

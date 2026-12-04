@@ -24,30 +24,30 @@
     <div class="quick-roles-container">
         <div class="quick-roles-title"><span class="ui-icon icon-bolt" aria-hidden="true"></span> ĐĂNG NHẬP NHANH 8 VAI TRÒ KIỂM THỬ</div>
         <div class="quick-roles-grid">
-            <a href="index.php?controller=auth&action=quickLogin&user=admin_system" class="btn-role-quick">
+            <form method="post" action="index.php?controller=auth&action=quickLogin&user=admin_system"><button type="submit" class="btn-role-quick" style="width:100%;">
                 <span><span class="ui-icon icon-crown" aria-hidden="true"></span></span> Admin
-            </a>
-            <a href="index.php?controller=auth&action=quickLogin&user=canbo_sogddt" class="btn-role-quick">
+            </button></form>
+            <form method="post" action="index.php?controller=auth&action=quickLogin&user=canbo_sogddt"><button type="submit" class="btn-role-quick" style="width:100%;">
                 <span><span class="ui-icon icon-building" aria-hidden="true"></span></span> Sở GD&ĐT
-            </a>
-            <a href="index.php?controller=auth&action=quickLogin&user=thcs_votruongtoan" class="btn-role-quick">
+            </button></form>
+            <form method="post" action="index.php?controller=auth&action=quickLogin&user=thcs_votruongtoan"><button type="submit" class="btn-role-quick" style="width:100%;">
                 <span><span class="ui-icon icon-school" aria-hidden="true"></span></span> THCS
-            </a>
-            <a href="index.php?controller=auth&action=quickLogin&user=thpt_lehongphong" class="btn-role-quick">
+            </button></form>
+            <form method="post" action="index.php?controller=auth&action=quickLogin&user=thpt_lehongphong"><button type="submit" class="btn-role-quick" style="width:100%;">
                 <span><span class="ui-icon icon-graduation" aria-hidden="true"></span></span> THPT
-            </a>
-            <a href="index.php?controller=auth&action=quickLogin&user=thuky_coithi" class="btn-role-quick">
+            </button></form>
+            <form method="post" action="index.php?controller=auth&action=quickLogin&user=thuky_coithi"><button type="submit" class="btn-role-quick" style="width:100%;">
                 <span><span class="ui-icon icon-clipboard" aria-hidden="true"></span></span> Coi thi
-            </a>
-            <a href="index.php?controller=auth&action=quickLogin&user=thuky_chamthi" class="btn-role-quick">
+            </button></form>
+            <form method="post" action="index.php?controller=auth&action=quickLogin&user=thuky_chamthi"><button type="submit" class="btn-role-quick" style="width:100%;">
                 <span><span class="ui-icon icon-edit" aria-hidden="true"></span></span> Chấm thi
-            </a>
-            <a href="index.php?controller=auth&action=quickLogin&user=thuky_phuckhao" class="btn-role-quick">
+            </button></form>
+            <form method="post" action="index.php?controller=auth&action=quickLogin&user=thuky_phuckhao"><button type="submit" class="btn-role-quick" style="width:100%;">
                 <span><span class="ui-icon icon-search" aria-hidden="true"></span></span> Phúc khảo
-            </a>
-            <a href="index.php?controller=auth&action=quickLogin&user=100101" class="btn-role-quick">
+            </button></form>
+            <form method="post" action="index.php?controller=auth&action=quickLogin&user=100101"><button type="submit" class="btn-role-quick" style="width:100%;">
                 <span><span class="ui-icon icon-user" aria-hidden="true"></span></span> Thí sinh
-            </a>
+            </button></form>
         </div>
         <p style="font-size: 11px; color: #94a3b8; text-align: center; margin-top: 10px;">
             Mật khẩu dùng chung cho tất cả tài khoản mẫu: <strong>123</strong>

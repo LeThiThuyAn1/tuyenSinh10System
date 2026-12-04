@@ -1,8 +1,6 @@
 <?php
 require_once("Model/connect.php");
-/**
- * MODEL: CHỈ TIÊU & ĐIỂM CHUẨN (ChiTieuTuyenSinh, DiemChuan)
- */
+
 class MChiTieu {
     public function all() {
         $p = new Connect();
@@ -19,22 +17,20 @@ class MChiTieu {
     }
 
     public function create($data) {
-        $p = new Connect();
-        $con = $p->connect();
-        if (!$con) {
-            return false;
-        }
-        $sql = "INSERT INTO ChiTieuTuyenSinh (MaChiTieu, MaTruong, NamHoc, TongChiTieu, LoaiDien, SoLuong, TrangThai)
-                VALUES (:MaChiTieu, :MaTruong, :NamHoc, :TongChiTieu, :LoaiDien, :SoLuong, 'HieuLuc')";
-        $stmt = $con->prepare($sql);
-        return $stmt->execute([
-            'MaChiTieu' => $data['MaChiTieu'],
-            'MaTruong' => $data['MaTruong'],
-            'NamHoc' => intval($data['NamHoc']),
-            'TongChiTieu' => intval($data['TongChiTieu']),
-            'LoaiDien' => $data['LoaiDien'] ?? 'Thuong',
-            'SoLuong' => intval($data['SoLuong'])
-        ]);
+        $quantity=filter_var($data['SoLuong']??null,FILTER_VALIDATE_INT);
+        $year=filter_var($data['NamHoc']??null,FILTER_VALIDATE_INT);
+        if ($quantity===false||$quantity<0||$quantity>100000||$year===false||$year<2000||$year>2100||!in_array($data['LoaiDien']??'',['Thuong','TuyenThang','Chuyen'],true)) return false;
+        $p=new Connect();$con=$p->connect();if (!$con) return false;
+        try {
+            $con->beginTransaction();$stmt=$con->prepare('SELECT MaTruong FROM TruongTHPT WHERE MaTruong=:id FOR UPDATE');$stmt->execute(['id'=>$data['MaTruong']]);
+            if (!$stmt->fetch()) throw new RuntimeException('Không có trường THPT.');
+            $stmt=$con->prepare('SELECT COUNT(*) FROM ChiTieuTuyenSinh WHERE MaTruong=:school AND NamHoc=:year AND LoaiDien=:type');$stmt->execute(['school'=>$data['MaTruong'],'year'=>$year,'type'=>$data['LoaiDien']]);
+            if ($stmt->fetchColumn()>0) throw new RuntimeException('Chỉ tiêu trùng.');
+            $stmt=$con->prepare("INSERT INTO ChiTieuTuyenSinh (MaChiTieu,MaTruong,NamHoc,TongChiTieu,LoaiDien,SoLuong,TrangThai) VALUES (:id,:school,:year,:total,:type,:quantity,'HieuLuc')");
+            $stmt->execute(['id'=>$data['MaChiTieu'],'school'=>$data['MaTruong'],'year'=>$year,'total'=>$quantity,'type'=>$data['LoaiDien'],'quantity'=>$quantity]);
+            if (!$this->updateQuantity($data['MaChiTieu'],$quantity)) throw new RuntimeException('Không đồng bộ được tổng chỉ tiêu.');
+            $con->commit();return true;
+        } catch (Exception $e) {if ($con->inTransaction()) $con->rollBack();return false;}
     }
 
     public function find($id) {
@@ -53,7 +49,8 @@ class MChiTieu {
         $con = $p->connect();
         if (!$con) return false;
         try {
-            $con->beginTransaction();
+            $ownTransaction=!$con->inTransaction();
+            if ($ownTransaction) $con->beginTransaction();
             $quota = $this->find($id);
             if (!$quota) throw new RuntimeException('Không tìm thấy chỉ tiêu.');
             $stmt = $con->prepare("SELECT MaTruong FROM TruongTHPT WHERE MaTruong = :school FOR UPDATE");
@@ -73,10 +70,10 @@ class MChiTieu {
                 $stmt = $con->prepare("UPDATE TruongTHPT SET TongChiTieu = :total WHERE MaTruong = :school");
                 $stmt->execute(['total' => $total, 'school' => $quota['MaTruong']]);
             }
-            $con->commit();
+            if ($ownTransaction) $con->commit();
             return true;
         } catch (Exception $e) {
-            if ($con->inTransaction()) $con->rollBack();
+            if (!empty($ownTransaction) && $con->inTransaction()) $con->rollBack();
             return false;
         }
     }
@@ -88,7 +85,7 @@ class MChiTieu {
             return [];
         }
         $sql = "SELECT t.MaTruong, d.TenDonVi, c.SoLuong AS ChiTieu,
-                       COUNT(DISTINCT kq.MaThiSinh) AS DaTrungTuyen
+                       COUNT(DISTINCT CASE WHEN xn.TrangThaiXacNhan IS NULL OR xn.TrangThaiXacNhan!='KhongNhapHoc' THEN kq.MaThiSinh END) AS DaTrungTuyen
                 FROM TruongTHPT t
                 JOIN DonVi d ON t.MaTruong = d.MaDonVi
                 LEFT JOIN ChiTieuTuyenSinh c ON c.MaTruong = t.MaTruong
@@ -98,6 +95,7 @@ class MChiTieu {
                         AND c2.TrangThai = 'HieuLuc')
                 LEFT JOIN KetQuaXetTuyen kq ON kq.MaTruong = t.MaTruong
                     AND kq.KetQua IN ('TrungTuyenNV1', 'TrungTuyenNV2', 'TrungTuyenNV3', 'TrungTuyenBoSung')
+                LEFT JOIN XacNhanNhapHoc xn ON kq.MaKetQuaXetTuyen=xn.MaKetQuaXetTuyen
                 WHERE t.TrangThaiHoatDong = 'HoatDong'
                 GROUP BY t.MaTruong, d.TenDonVi, c.SoLuong
                 ORDER BY d.TenDonVi";

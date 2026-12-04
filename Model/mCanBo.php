@@ -1,8 +1,6 @@
 <?php
 require_once("Model/connect.php");
-/**
- * MODEL: CÁN BỘ & GIÁO VIÊN (CanBo)
- */
+
 class MCanBo {
     public function all() {
         $p = new Connect();
@@ -52,6 +50,9 @@ class MCanBo {
             'SoGDDT'        => 'Cán bộ Sở GD&ĐT',
             'THCS'          => 'Cán bộ Trường THCS',
             'THPT'          => 'Cán bộ Trường THPT',
+            'HoiDongThi' => 'Thành viên hội đồng coi thi',
+            'HoiDongCham' => 'Thành viên hội đồng chấm thi',
+            'HoiDongPhucKhao' => 'Thành viên hội đồng phúc khảo',
             'Admin'         => 'Quản trị viên'
         ];
     }

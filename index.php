@@ -1,10 +1,22 @@
 <?php
+ini_set('display_errors', getenv('APP_DEBUG')==='1' ? '1' : '0');
+ini_set('log_errors', '1');
+set_exception_handler(function ($error) {
+    error_log($error->getMessage());
+    http_response_code(500);
+    echo 'Không xử lý được yêu cầu. Vui lòng thử lại hoặc liên hệ quản trị viên.';
+});
 require_once("functions.php");
 
 require_once("Model/connect.php");
 
 if (session_status() === PHP_SESSION_NONE) {
+    session_set_cookie_params(['httponly'=>true,'samesite'=>'Lax','secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS']!=='off']);
     session_start();
+}
+
+foreach ([$_GET,$_POST] as $input) {
+    foreach ($input as $value) if (!is_scalar($value) && $value!==null) {http_response_code(400);echo 'Dữ liệu yêu cầu không hợp lệ.';exit;}
 }
 
 // Xác định controller và action từ URL query parameters (?controller=...&action=...)
@@ -32,21 +44,29 @@ $controllers = [
     'excel' => ['upload', 'downloadTemplate'],
     'candidateimport' => ['index', 'upload', 'downloadTemplate'],
     'pages' => ['home', 'error'],
-    'auth' => ['login', 'processLogin', 'logout', 'quickLogin'],
-    'admin' => ['index', 'users', 'createUser', 'editUser', 'deleteUser', 'disableUser', 'enableUser', 'assignRole', 'importUsers', 'downloadUserTemplate', 'schools', 'createSchool', 'deleteSchool', 'importSchools', 'downloadSchoolTemplate', 'quotas', 'createQuota', 'updateQuota', 'logs'],
-    'sogddt' => ['index', 'councils', 'phach', 'assignPhach', 'printPhach', 'admission', 'runAdmission', 'publish', 'statistics', 'exportScoreReport'],
-    'thcs' => ['index', 'importCandidates', 'downloadCandidateTemplate', 'createCandidate', 'editCandidate', 'deleteCandidate'],
+    'auth' => ['login', 'processLogin', 'logout', 'quickLogin', 'changePassword', 'updatePassword'],
+    'admin' => ['index', 'users', 'createUser', 'editUser', 'deleteUser', 'disableUser', 'enableUser', 'assignRole', 'resetPassword', 'setAccountStatus', 'importUsers', 'downloadUserTemplate', 'schools', 'createSchool', 'editSchool', 'deleteSchool', 'importSchools', 'downloadSchoolTemplate', 'quotas', 'createQuota', 'updateQuota', 'logs'],
+    'sogddt' => ['index', 'councils', 'updatePeriod', 'createSite', 'createCouncil', 'createRoom', 'assignGrading', 'cancelGrading', 'addCouncilMember', 'removeCouncilMember', 'finalizeCouncil', 'phach', 'assignPhach', 'printPhach', 'admission', 'runAdmission', 'approveAdmission', 'publish', 'statistics', 'exportScoreReport'],
+    'thcs' => ['index', 'importCandidates', 'downloadCandidateTemplate', 'decideProfileRequest', 'createCandidate', 'editCandidate', 'deleteCandidate'],
     'thpt' => ['index', 'importCandidates', 'downloadCandidateTemplate', 'results', 'supplementary', 'runSupplementary'],
-    'coithi' => ['index', 'assign', 'deleteAssign'],
-    'chamthi' => ['index', 'scores', 'saveScore', 'lockSubject'],
+    'coithi' => ['index', 'createSchedule', 'assign', 'deleteAssign'],
+    'chamthi' => ['index', 'scores', 'saveScore', 'lockSubject', 'publishSubject'],
     'phuckhao' => ['index', 'updateAppeal'],
-    'thisinh' => ['index', 'profile', 'preferences', 'savePreferences', 'scores', 'admission', 'appeal', 'sendAppeal', 'confirmEnrollment']
+    'thisinh' => ['index', 'profile', 'profileRequests', 'requestProfileChange', 'preferences', 'savePreferences', 'scores', 'admission', 'appeal', 'sendAppeal', 'confirmEnrollment']
 ];
 
 // Kiểm tra xem controller và action có hợp lệ trong danh sách không
 if (!is_string($controller) || !is_string($action) || !array_key_exists($controller, $controllers) || !in_array($action, $controllers[$controller])) {
     $controller = 'pages';
     $action = 'error';
+}
+
+// Request chỉ đọc dùng GET; thay đổi dữ liệu phải gửi POST với token biểu mẫu.
+$readActions=['index','home','error','login','users','schools','quotas','logs','councils','phach','printPhach','admission','statistics','exportScoreReport','results','supplementary','scores','profile','profileRequests','preferences','appeal','downloadUserTemplate','downloadSchoolTemplate','downloadCandidateTemplate','downloadTemplate','changePassword'];
+if (!in_array($action,$readActions,true)) {
+    if (($_SERVER['REQUEST_METHOD']??'GET')!=='POST') {http_response_code(405);header('Allow: POST');echo 'Vui lòng gửi biểu mẫu để thực hiện thao tác.';exit;}
+    $token=$_POST['csrf_token']??'';
+    if (!is_string($token)||empty($_SESSION['csrf_token'])||!hash_equals($_SESSION['csrf_token'],$token)) {http_response_code(403);echo 'Phiên biểu mẫu không hợp lệ. Vui lòng tải lại trang.';exit;}
 }
 
 require_once("Controller/cBase.php");

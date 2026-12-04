@@ -9,6 +9,9 @@ class MExcel {
             throw new RuntimeException('File tối đa 5 MB.');
         }
         $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+        $mime=(new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+        $allowed=$ext==='xlsx'?['application/zip','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/octet-stream']:['text/plain','text/csv','application/csv','application/vnd.ms-excel'];
+        if (!in_array($mime,$allowed,true)) throw new RuntimeException('Nội dung file không phù hợp định dạng Excel/CSV.');
         if ($ext === 'csv') {
             $rows = $this->readCsv($file['tmp_name']);
         } elseif ($ext === 'xlsx') {

@@ -1,5 +1,6 @@
 <?php
 require_once("Model/connect.php");
+require_once("Model/mNhatKy.php");
 /**
  * MODEL: TÀI KHOẢN (TaiKhoan)
  * Tương tác CSDL qua (new Connect())->connect() theo cấu trúc projectCaNhan
@@ -110,4 +111,38 @@ class MTaiKhoan {
         $stmt = $con->prepare("DELETE FROM TaiKhoan WHERE MaTaiKhoan = :id");
         return $stmt->execute(['id' => $id]);
     }
+    public function setPassword($id, $password, $actor, $current = null) {
+        if (!is_string($password) || strlen($password)<8 || strlen($password)>72) return false;
+        $p=new Connect();$con=$p->connect();if (!$con) return false;
+        try {
+            $con->beginTransaction();$stmt=$con->prepare('SELECT * FROM TaiKhoan WHERE MaTaiKhoan=:id FOR UPDATE');$stmt->execute(['id'=>$id]);$user=$stmt->fetch();
+            if (!$user || ($current!==null && !password_verify($current,$user['MatKhauBam']))) throw new RuntimeException('Không xác thực được tài khoản.');
+            $stmt=$con->prepare('UPDATE TaiKhoan SET MatKhauBam=:hash WHERE MaTaiKhoan=:id');$stmt->execute(['hash'=>password_hash($password,PASSWORD_DEFAULT),'id'=>$id]);
+            $log=new MNhatKy();$log->log($current===null?'DatLaiMatKhau':'DoiMatKhau',$actor,'TaiKhoan',$id,null,null,'Thay đổi mật khẩu');
+            $con->commit();return true;
+        } catch (Exception $e) {if ($con->inTransaction()) $con->rollBack();return false;}
+    }
+
+    public function setAccountStatus($id,$status,$actor) {
+        if (!in_array($status,['KichHoat','BiKhoa'],true)||($id===$actor && $status==='BiKhoa')) return false;
+        $p=new Connect();$con=$p->connect();if (!$con) return false;
+        try {
+            $con->beginTransaction();$admins=$con->query("SELECT MaTaiKhoan FROM TaiKhoan WHERE VaiTro='Admin' AND TrangThai='KichHoat' ORDER BY MaTaiKhoan FOR UPDATE")->fetchAll();
+            $stmt=$con->prepare('SELECT VaiTro,TrangThai FROM TaiKhoan WHERE MaTaiKhoan=:id FOR UPDATE');$stmt->execute(['id'=>$id]);$old=$stmt->fetch();
+            if (!$old || ($old['VaiTro']==='Admin' && $old['TrangThai']==='KichHoat' && $status==='BiKhoa' && count($admins)<=1)) throw new RuntimeException('Không khóa quản trị viên cuối cùng.');
+            $stmt=$con->prepare('UPDATE TaiKhoan SET TrangThai=:status WHERE MaTaiKhoan=:id');$stmt->execute(['status'=>$status,'id'=>$id]);
+            $log=new MNhatKy();$log->log('CapNhatTrangThaiTaiKhoan',$actor,'TaiKhoan',$id,$old['TrangThai'],$status,'Khóa/mở khóa tài khoản');
+            $con->commit();return true;
+        } catch (Exception $e) {if ($con->inTransaction()) $con->rollBack();return false;}
+    }
+
+    public function accountPage($keyword, $page, $limit = 20) {
+        $p=new Connect();$con=$p->connect();if (!$con) return ['rows'=>[],'total'=>0];
+        $where='WHERE TenDangNhap LIKE :q';$params=['q'=>'%'.$keyword.'%'];
+        $stmt=$con->prepare('SELECT COUNT(*) FROM TaiKhoan '.$where);$stmt->execute($params);$total=(int)$stmt->fetchColumn();
+        $page=max(1,min((int)$page,max(1,(int)ceil($total/$limit))));$offset=($page-1)*$limit;
+        $stmt=$con->prepare('SELECT MaTaiKhoan,TenDangNhap,VaiTro,TrangThai,NgayCap FROM TaiKhoan '.$where.' ORDER BY TenDangNhap LIMIT '.(int)$limit.' OFFSET '.$offset);$stmt->execute($params);
+        return ['rows'=>$stmt->fetchAll(),'total'=>$total,'page'=>$page,'pages'=>max(1,(int)ceil($total/$limit))];
+    }
 }
+

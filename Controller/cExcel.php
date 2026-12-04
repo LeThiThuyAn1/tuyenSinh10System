@@ -6,7 +6,8 @@ class CExcel extends CBase {
         $kind=$_GET['kind'] ?? '';
         $p=new MNhapExcel();$formats=$p->formats();
         if (!is_string($kind) || !isset($formats[$kind])) $this->redirect('pages','error');
-        $this->requireAuth($formats[$kind]['roles']);
+        $user=$this->requireAuth($formats[$kind]['roles']);
+        if ($kind==='wishes' && $user['VaiTro']==='THCS') $formats[$kind]['page']=['thcs','index'];
         return [$kind,$formats[$kind]];
     }
     public function downloadTemplate() {

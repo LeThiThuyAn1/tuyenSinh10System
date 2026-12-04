@@ -12,7 +12,7 @@
                     <th>Hành Động</th>
                     <th>Đối Tượng</th>
                     <th>Mã Đối Tượng</th>
-                    <th>Lý Do / Chi Tiết</th>
+                    <th>Dữ liệu cũ</th><th>Dữ liệu mới</th><th>Lý Do / Chi Tiết</th>
                 </tr>
             </thead>
             <tbody>
@@ -24,7 +24,7 @@
                     <td><span class="badge badge-info"><?= htmlspecialchars($l['HanhDong']) ?></span></td>
                     <td><?= htmlspecialchars($l['DoiTuongTacDong']) ?></td>
                     <td><code><?= htmlspecialchars($l['MaDoiTuong']) ?></code></td>
-                    <td><?= htmlspecialchars($l['LyDo'] ?? '') ?></td>
+                    <td><pre style="white-space:pre-wrap;max-width:250px;"><?= htmlspecialchars($l['DuLieuCu']??'—') ?></pre></td><td><pre style="white-space:pre-wrap;max-width:250px;"><?= htmlspecialchars($l['DuLieuMoi']??'—') ?></pre></td><td><?= htmlspecialchars($l['LyDo'] ?? '') ?></td>
                 </tr>
                 <?php endforeach; ?>
             </tbody>

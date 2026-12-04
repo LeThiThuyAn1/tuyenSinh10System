@@ -47,19 +47,20 @@
             <div>
                 Trạng thái hiện tại: 
                 <span class="badge <?= ($admission['TrangThaiXacNhan'] ?? '') === 'DaNhapHoc' ? 'badge-success' : 'badge-warning' ?>" style="font-size: 14px;">
-                    <?= ($admission['TrangThaiXacNhan'] ?? '') === 'DaNhapHoc' ? '<span class="ui-icon icon-check" aria-hidden="true"></span> ĐÃ XÁC NHẬN NHẬP HỌC' : 'Chưa xác nhận' ?>
+                    <?= ($admission['TrangThaiXacNhan'] ?? '') === 'DaNhapHoc' ? '<span class="ui-icon icon-check" aria-hidden="true"></span> ĐÃ XÁC NHẬN NHẬP HỌC' : (($admission['TrangThaiXacNhan']??'')==='KhongNhapHoc'?'Đã chọn không nhập học':'Chưa xác nhận') ?>
                 </span>
                 <?php if (!empty($admission['ThoiGianXacNhan'])): ?>
                 <div style="font-size: 12px; color: #64748b; margin-top: 4px;">Thời gian xác nhận: <?= $admission['ThoiGianXacNhan'] ?></div>
                 <?php endif; ?>
             </div>
             
-            <?php if (($admission['TrangThaiXacNhan'] ?? '') !== 'DaNhapHoc'): ?>
+            <?php if (str_starts_with($admission['KetQua']??'', 'TrungTuyen')): ?>
             <form action="index.php?controller=thisinh&action=confirmEnrollment" method="POST">
-                <input type="hidden" name="status" value="DaNhapHoc">
-                <button type="submit" class="btn btn-success" style="padding: 12px 24px; font-size: 15px;" onclick="return confirm('Xác nhận bạn sẽ nhập học vào trường <?= htmlspecialchars($admission['TenTruongTHPT']) ?>?')">
+                
+                <button type="submit" name="status" value="DaNhapHoc" class="btn btn-success" style="padding: 12px 24px; font-size: 15px;" onclick="return confirm('Xác nhận bạn sẽ nhập học vào trường <?= htmlspecialchars($admission['TenTruongTHPT']) ?>?')">
                     <span class="ui-icon icon-edit" aria-hidden="true"></span> Xác Nhận Nhập Học Ngay
                 </button>
+                <button class="btn btn-outline" type="submit" name="status" value="KhongNhapHoc" onclick="return confirm('Xác nhận không nhập học hoặc hủy xác nhận trước đó?')">Không nhập học / Hủy xác nhận</button>
             </form>
             <?php endif; ?>
         </div>

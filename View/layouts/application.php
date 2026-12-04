@@ -12,6 +12,7 @@ if (isset($_SESSION['flash'])) {
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
+    <meta name="csrf-token" content="<?= htmlspecialchars($_SESSION['csrf_token']??'') ?>">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($title ?? 'Hệ Thống Tuyển Sinh Vào Lớp 10') ?></title>
@@ -76,12 +77,14 @@ if (isset($_SESSION['flash'])) {
                     <a href="index.php?controller=phuckhao&action=index" class="nav-item active"><span class="ui-icon icon-search" aria-hidden="true"></span> Xử Lý Phúc Khảo</a>
                 <?php elseif ($role === 'ThiSinh'): ?>
                     <a href="index.php?controller=thisinh&action=index" class="nav-item <?= empty($_GET['action']) || $_GET['action'] === 'index' ? 'active' : '' ?>"><span class="ui-icon icon-home" aria-hidden="true"></span> Trang Cá Nhân Thí Sinh</a>
+                    <a href="index.php?controller=thisinh&action=profileRequests" class="nav-item <?= ($_GET['action'] ?? '') === 'profileRequests' ? 'active' : '' ?>"><span class="ui-icon icon-edit" aria-hidden="true"></span> Yêu Cầu Chỉnh Sửa Hồ Sơ</a>
                     <a href="index.php?controller=thisinh&action=preferences" class="nav-item <?= ($_GET['action'] ?? '') === 'preferences' ? 'active' : '' ?>"><span class="ui-icon icon-target" aria-hidden="true"></span> Đăng Ký Nguyện Vọng</a>
                     <a href="index.php?controller=thisinh&action=scores" class="nav-item <?= ($_GET['action'] ?? '') === 'scores' ? 'active' : '' ?>"><span class="ui-icon icon-chart" aria-hidden="true"></span> Tra Cứu Điểm Thi</a>
                     <a href="index.php?controller=thisinh&action=admission" class="nav-item <?= ($_GET['action'] ?? '') === 'admission' ? 'active' : '' ?>"><span class="ui-icon icon-graduation" aria-hidden="true"></span> Trúng Tuyển & Nhập Học</a>
                     <a href="index.php?controller=thisinh&action=appeal" class="nav-item <?= ($_GET['action'] ?? '') === 'appeal' ? 'active' : '' ?>"><span class="ui-icon icon-clipboard" aria-hidden="true"></span> Đơn Phúc Khảo</a>
                 <?php endif; ?>
 
+                <a class="nav-item" href="index.php?controller=auth&action=changePassword"><span class="ui-icon icon-key" aria-hidden="true"></span> Đổi mật khẩu</a>
             </nav>
         </aside>
 
@@ -93,7 +96,7 @@ if (isset($_SESSION['flash'])) {
                 </div>
                 <div class="topbar-actions">
                     <span class="user-greeting">Xin chào, <strong><?= htmlspecialchars($user['TenDangNhap']) ?></strong></span>
-                    <a href="index.php?controller=auth&action=logout" class="btn btn-outline btn-sm" onclick="return confirm('Bạn có chắc chắn muốn đăng xuất?')">Đăng xuất</a>
+                    <form method="post" action="index.php?controller=auth&action=logout" onsubmit="return confirm('Bạn có chắc chắn muốn đăng xuất?')"><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>"><button class="btn btn-outline btn-sm" type="submit">Đăng xuất</button></form>
                 </div>
             </header>
 

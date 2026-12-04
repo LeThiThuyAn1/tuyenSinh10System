@@ -1,7 +1,9 @@
+<?php $excelKind="wishes"; require("View/shared/excel_list.php"); ?>
 <?php
 $importController = 'thcs';
 require("View/shared/import_candidates.php");
 ?>
+<form method="get" action="index.php"><input type="hidden" name="controller" value="thcs"><input class="form-control" name="q" value="<?= htmlspecialchars($_GET['q']??'') ?>" placeholder="Tìm họ tên, SBD hoặc CCCD"><button class="btn btn-outline" type="submit">Tìm hồ sơ</button></form>
 <div class="card">
     <div class="card-header">
         <h3 class="card-title"><span class="ui-icon icon-book" aria-hidden="true"></span> Danh Sách Hồ Sơ Thí Sinh Lớp 9 THCS</h3>
@@ -136,3 +138,7 @@ require("View/shared/import_candidates.php");
         </form>
     </div>
 </div>
+<?php require("View/shared/profile_requests.php"); ?>
+
+<p>Tổng <?= (int)$candidateTotal ?> hồ sơ — Trang <?= (int)$candidatePage ?>/<?= (int)$candidatePages ?></p>
+<?php foreach ([-1=>'Trang trước',1=>'Trang sau'] as $step=>$label): $page=$candidatePage+$step;if($page<1||$page>$candidatePages)continue; ?><a class="btn btn-outline btn-sm" href="index.php?<?= htmlspecialchars(http_build_query(['controller'=>'thcs','q'=>$_GET['q']??'','page'=>$page])) ?>"><?= $label ?></a><?php endforeach; ?>
