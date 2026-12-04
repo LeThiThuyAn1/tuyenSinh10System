@@ -1,75 +1,59 @@
-# HỆ THỐNG QUẢN LÝ TUYỂN SINH VÀO LỚP 10 (MVC PHP & XAMPP)
+# Hệ thống tuyển sinh lớp 10
 
-Hệ thống được xây dựng lại theo kiến trúc **Mô hình MVC (Model - View - Controller)** với 1 tệp `index.php` duy nhất (chuẩn cấu trúc theo bài viết Viblo: `https://viblo.asia/p/tat-tan-tat-ve-mo-hinh-mvc-Rk74avjAJeO`), phục vụ kỳ thi tuyển sinh vào lớp 10 THPT.
+Source code được tổ chức theo `Hung_MQ/projectCaNhan`:
 
----
+- `Model/`: lớp `M...` truy vấn cơ sở dữ liệu, ví dụ `MTaiKhoan`, `MThiSinh`.
+- `Controller/`: lớp `C...` xử lý yêu cầu, phân quyền và truyền dữ liệu sang View.
+- `View/`: giao diện theo từng phân hệ, layout chung ở `View/layouts/application.php`.
+- `Model/connect.php`: lớp `Connect` cung cấp `connect()` và `disconnect()`.
+- `index.php`: khởi tạo session, chọn phân hệ theo vai trò, kiểm tra controller/action được phép và gọi lớp `C...`.
+- `assets/`: CSS và JavaScript.
+- `database/`: file SQL cài đặt tổng hợp và tài liệu cấu trúc dữ liệu.
 
-## 🛠️ Công Nghệ Sử Dụng
-- **Front-end:** HTML5, CSS3 hiện đại (Responsive & Glassmorphism UI), JavaScript ES6 với bộ quy định **Regular Expressions (Regex)** kiểm tra dữ liệu đầu vào trực tiếp ([regex_validator.js](assets/js/regex_validator.js)).
-- **Back-end:** PHP thuần (Native PHP) với kiến trúc MVC, bảo mật prepared statements chống SQL Injection.
-- **Cơ sở dữ liệu:** MySQL / MariaDB trên XAMPP (nhập 1 lần qua tệp [database/tuyensinh10_xampp.sql](database/tuyensinh10_xampp.sql)).
+Cách gọi Model viết từng bước giống project cá nhân:
 
----
-
-## 📁 Cấu Trúc Thư Mục Dự Án
-```text
-├── assets/                     # Front-end Assets
-│   ├── css/style.css           # Giao diện chính
-│   └── js/
-│       ├── regex_validator.js  # TẬP QUY ĐỊNH REGEX CHUẨN FRONT-END
-│       └── main.js             # Real-time regex check, modal, UI events
-├── controllers/                # Tầng Controllers
-│   ├── base_controller.php     # Controller cơ sở
-│   ├── auth_controller.php     # Xác thực & 8 nút đăng nhập nhanh
-│   ├── admin_controller.php    # Quản trị tài khoản, trường, chỉ tiêu, log
-│   ├── sogddt_controller.php   # Sở GD&ĐT: Hội đồng thi, phách, thuật toán xét tuyển
-│   ├── thcs_controller.php     # Quản lý hồ sơ học sinh THCS lớp 9
-│   ├── thpt_controller.php     # Kết quả, trúng tuyển, xét tuyển bổ sung
-│   ├── coithi_controller.php   # Phân công cán bộ coi thi, cảnh báo trùng lịch
-│   ├── chamthi_controller.php  # Nhập điểm theo mã phách, khóa điểm môn
-│   ├── phuckhao_controller.php # Xử lý phúc khảo
-│   └── thisinh_controller.php  # Cổng thí sinh: NV1-NV2-NV3, tra điểm, nhập học
-├── models/                     # Tầng Models (Tương tác CSDL qua DB::getInstance())
-│   ├── tai_khoan.php
-│   ├── don_vi.php
-│   ├── chi_tieu.php
-│   ├── can_bo.php
-│   ├── thi_sinh.php
-│   ├── nguyen_vong.php
-│   ├── bai_thi.php
-│   ├── coi_thi.php
-│   ├── phuc_khao.php
-│   ├── xet_tuyen.php           # Thuật toán xét tuyển 3 TH (NV1, NV2, NV3)
-│   └── nhat_ky.php
-├── views/                      # Tầng Views
-│   ├── layouts/application.php # Layout chung (Sidebar, Topbar, Content)
-│   ├── pages/error.php         # Trang 404
-│   ├── auth/login.php          # Đăng nhập với 8 nút vai trò 1-click
-│   ├── admin/                  # Views quản trị
-│   ├── sogddt/                 # Views Sở GD&ĐT
-│   ├── thcs/                   # Views THCS
-│   ├── thpt/                   # Views THPT
-│   ├── coithi/                 # Views Coi thi
-│   ├── chamthi/                # Views Chấm thi
-│   ├── phuckhao/               # Views Phúc khảo
-│   └── thisinh/                # Views Thí sinh
-├── database/
-│   └── tuyensinh10_xampp.sql   # TỆP SQL IMPORT TRỰC TIẾP VÀO XAMPP PHPMYADMIN
-├── connection.php              # Kết nối PDO CSDL XAMPP (DB::getInstance())
-├── routes.php                  # Định tuyến Controller & Action
-├── index.php                   # Single Entry Point của toàn bộ hệ thống
-└── HUONG_DAN_XAMPP.md          # Hướng dẫn chi tiết cài đặt và vận hành
+```php
+$pThiSinh = new MThiSinh();
+$dsThiSinh = $pThiSinh->all();
 ```
 
----
+Trong Model, tạo `$p = new Connect()`, lấy `$con = $p->connect()`, thực hiện truy vấn rồi trả kết quả. Hàm `getControllerByRole()` trong `functions.php` dùng chung cho điều hướng sau đăng nhập. Thống kê đếm điểm dùng vòng lặp `foreach` và điều kiện `if` để dễ theo dõi.
+ Các kết nối dùng chung PDO trong mỗi request để bảo toàn giao dịch nhiều Model. PDO và prepared statements được giữ lại vì hệ thống có truy vấn tham số và transaction; không thay bằng SQL ghép chuỗi của project mẫu.
 
-## 🚀 Hướng Dẫn Nhanh Khởi Chạy
+## Chạy trên XAMPP
 
-1. **Bật XAMPP:** Bật **Apache** và **MySQL** trong XAMPP Control Panel.
-2. **Import Database:**
-   - Vào `http://localhost/phpmyadmin/`
-   - Chọn tab **Import** $\rightarrow$ chọn tệp `database/tuyensinh10_xampp.sql` $\rightarrow$ bấm **Import**.
-3. **Mở Website:**
-   - Đặt thư mục vào `xampp/htdocs/tuyenSinh10` $\rightarrow$ truy cập: `http://localhost/tuyenSinh10/`
-   - Hoặc chạy lệnh: `/Applications/XAMPP/xamppfiles/bin/php -S localhost:8000` $\rightarrow$ truy cập: `http://localhost:8000/`
-4. **Đăng nhập:** Tất cả các tài khoản mặc định đều có mật khẩu: **`123`** (đã có 8 nút bấm 1-click tại màn hình đăng nhập).
+1. Bật Apache và MySQL.
+2. Với cài đặt mới, import `database/tuyensinh10_xampp.sql` bằng phpMyAdmin.
+3. Toàn bộ cấu trúc và dữ liệu mẫu đã nằm trong `database/tuyensinh10_xampp.sql`, chỉ cần import một file khi cài mới. Nếu đang có dữ liệu cần giữ, hãy sao lưu trước: import file này sẽ xóa và tạo lại các bảng.
+4. Truy cập `http://localhost/PHP/tuyenSinh10System/` với vị trí thư mục hiện tại.
+5. Tài khoản mẫu: `admin_system`, `canbo_sogddt`, `thcs_votruongtoan`, `thpt_lehongphong`, `thuky_coithi`, `thuky_chamthi`, `thuky_phuckhao`, `100101`; mật khẩu `123`.
+
+Mặc định kết nối `127.0.0.1:3306`, database `tuyensinh10`, user `root`, mật khẩu rỗng. Có thể cấu hình qua biến môi trường `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
+
+URL hiện có `index.php?controller=...&action=...` được giữ nguyên. Các phân hệ gồm quản trị, Sở GD&ĐT, THCS, THPT, coi thi, chấm thi, phúc khảo và thí sinh.
+
+## Nhập danh sách bằng Excel
+
+- THPT và THCS: mở nút **Nhập danh sách hồ sơ** ngay trên trang chức năng của trường. Admin có thể nhập tại trang quản lý hồ sơ THCS.
+- Tải mẫu `.xlsx`, thay các dòng minh họa, giữ nguyên tiêu đề rồi tải lại file. Hỗ trợ `.xlsx` và CSV UTF-8, tối đa 5 MB / 2000 dòng mỗi lần.
+- Mẫu hồ sơ gồm thông tin cá nhân, trường THCS, SBD, điểm ưu tiên, điểm lớp 9 và NV1–NV3. Mã trường tham khảo ngay trên trang nhập. Có thể để trống cả ba NV.
+- CCCD, điện thoại và SBD giữ dạng Text; ngày sinh dạng `YYYY-MM-DD`. Không dùng công thức. File Excel mẫu giữ mọi ô ở dạng chuỗi để bảo toàn số 0 đầu.
+- Mỗi dòng hợp lệ tạo hồ sơ, tài khoản thí sinh (SBD, mật khẩu ban đầu `123`) và nguyện vọng trong cùng giao dịch. Không tự tạo điểm thi hoặc kết quả trúng tuyển. Dòng lỗi có số dòng và lý do, không ghi đè hồ sơ cũ.
+- Admin → Quản lý nhân sự → Nhập danh sách: cũng hỗ trợ Excel/CSV và tải mẫu `.xlsx`.
+- Kiểm tra: chạy `php tests/excel_import.php` từ thư mục gốc dự án.
+
+### Các danh sách khác có thể nhập Excel
+
+Mở hộp thoại bằng nút **Nhập danh sách …** ngay tại chức năng:
+
+| Chức năng | Dữ liệu nhập |
+|---|---|
+| Admin → Chỉ tiêu | Chỉ tiêu theo trường, năm học, loại diện; mã đã có dùng Chỉnh sửa |
+| Sở → Điểm & Hội đồng thi | Điểm thi, hội đồng thi, phòng thi (mỗi loại có mẫu riêng) |
+| Coi thi | Lịch thi và phân công cán bộ coi thi |
+| Chấm thi | Điểm vòng 1, 2, 3 theo mã phách; không nhập khi môn đã khóa |
+| Phúc khảo | Kết quả của đơn đang chờ xử lý/đang chấm |
+| Sở → Xét tuyển tự động | Nguyện vọng theo SBD, trước khi thí sinh có kết quả xét tuyển |
+| THPT → Xét tuyển bổ sung | Tiếp nhận thí sinh chưa trúng tuyển vào trường còn chỉ tiêu |
+
+Nhập các danh sách tham chiếu trước (đơn vị/trường, điểm thi, phòng thi, lịch thi), sau đó nhập danh sách dùng các mã này. Mỗi dòng hợp lệ được lưu riêng; lỗi có số dòng và lý do. Các trang thống kê, nhật ký và kết quả chỉ đọc dữ liệu, không nhận file nhập riêng.

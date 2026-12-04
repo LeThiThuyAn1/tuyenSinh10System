@@ -118,3 +118,13 @@ function closeModal(modalId) {
         modal.classList.remove('active');
     }
 }
+
+// Điền thông tin chỉ tiêu đã chọn vào biểu mẫu chỉnh sửa.
+document.addEventListener('click', function (event) {
+    const button = event.target.closest('.btn-edit-quota');
+    if (!button) return;
+    document.getElementById('edit-quota-id').value = button.dataset.id;
+    document.getElementById('edit-quota-quantity').value = button.dataset.quantity;
+    document.getElementById('edit-quota-description').textContent = button.dataset.school + ' — ' + button.dataset.year + ' — ' + button.dataset.type;
+    openModal('modalEditQuota');
+});

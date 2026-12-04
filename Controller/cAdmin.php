@@ -1,0 +1,416 @@
+<?php
+require_once("Library/Excel.php");
+/**
+ * CONTROLLER: PHÂN HỆ QUẢN TRỊ VIÊN (AdminController)
+ */
+require_once("Model/mTaiKhoan.php");
+require_once("Model/mDonVi.php");
+require_once("Model/mChiTieu.php");
+require_once("Model/mCanBo.php");
+require_once("Model/mThiSinh.php");
+require_once("Model/mNhatKy.php");
+
+class CAdmin extends CBase {
+    public function __construct() {
+        $this->folder = 'admin';
+    }
+
+    public function index() {
+        $user = $this->requireAuth(['Admin']);
+        $this->render('index', [
+            'title' => 'Chào mừng',
+            'accountName' => $user['TenDangNhap']
+        ]);
+    }
+
+    public function users() {
+        $pCanBo = new MCanBo();
+        $pDonVi = new MDonVi();
+        $this->requireAuth(['Admin']);
+        $staffList = $pCanBo->getAllStaff();
+        $units = $pDonVi->all();
+        $roleOptions = $pCanBo->getRoleOptions();
+
+        $importResult = $_SESSION['import_staff_result'] ?? null;
+        if (isset($_SESSION['import_staff_result'])) {
+            unset($_SESSION['import_staff_result']);
+        }
+
+        $relatedDeletePrompt = $_SESSION['related_delete_staff'] ?? null;
+        if (isset($_SESSION['related_delete_staff'])) {
+            unset($_SESSION['related_delete_staff']);
+        }
+
+        $this->render('users', [
+            'title' => 'Quản Lý Nhân Sự & Phân Quyền',
+            'staffList' => $staffList,
+            'units' => $units,
+            'roleOptions' => $roleOptions,
+            'importResult' => $importResult,
+            'relatedDeletePrompt' => $relatedDeletePrompt
+        ]);
+    }
+
+    public function createUser() {
+        $pCanBo = new MCanBo();
+        $pNhatKy = new MNhatKy();
+        $user = $this->requireAuth(['Admin']);
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $data = [
+                'HoTen' => trim($_POST['fullname'] ?? ''),
+                'MaDonVi' => trim($_POST['unit_id'] ?? ''),
+                'ChucVuCongTac' => trim($_POST['position'] ?? ''),
+                'MonGiangDay' => trim($_POST['subject'] ?? ''),
+                'VaiTro' => trim($_POST['role'] ?? ''),
+                'QuyenTruyCap' => trim($_POST['permissions'] ?? 'ALL'),
+                'TenDangNhap' => trim($_POST['username'] ?? ''),
+                'MatKhau' => trim($_POST['password'] ?? '123'),
+                'Email' => trim($_POST['email'] ?? ''),
+                'Sdt' => trim($_POST['phone'] ?? '')
+            ];
+
+            $res = $pCanBo->createStaffWithAccount($data);
+            if ($res['success']) {
+                $pNhatKy->log('ThemNhanSu', $user['MaTaiKhoan'], 'CanBo', $res['MaCanBo'], null, $data['HoTen'] . ' (' . $data['VaiTro'] . ')', 'Thêm mới nhân sự');
+                $this->setFlash('success', $res['message']);
+            } else {
+                $this->setFlash('danger', $res['message']);
+            }
+        }
+        $this->redirect('admin', 'users');
+    }
+
+    public function editUser() {
+        $pCanBo = new MCanBo();
+        $pNhatKy = new MNhatKy();
+        $user = $this->requireAuth(['Admin']);
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $maCanBo = trim($_POST['staff_id'] ?? '');
+            $data = [
+                'HoTen' => trim($_POST['fullname'] ?? ''),
+                'MaDonVi' => trim($_POST['unit_id'] ?? ''),
+                'ChucVuCongTac' => trim($_POST['position'] ?? ''),
+                'MonGiangDay' => trim($_POST['subject'] ?? ''),
+                'VaiTro' => trim($_POST['role'] ?? ''),
+                'QuyenTruyCap' => trim($_POST['permissions'] ?? 'ALL'),
+                'Email' => trim($_POST['email'] ?? ''),
+                'Sdt' => trim($_POST['phone'] ?? ''),
+                'TrangThai' => trim($_POST['status'] ?? 'SanSang')
+            ];
+
+            $res = $pCanBo->updateStaffWithAccount($maCanBo, $data);
+            if ($res['success']) {
+                $pNhatKy->log('CapNhatNhanSu', $user['MaTaiKhoan'], 'CanBo', $maCanBo, null, $data['HoTen'] . ' (' . $data['VaiTro'] . ')', 'Cập nhật thông tin nhân sự');
+                $this->setFlash('success', $res['message']);
+            } else {
+                $this->setFlash('danger', $res['message']);
+            }
+        }
+        $this->redirect('admin', 'users');
+    }
+
+    public function deleteUser() {
+        $pCanBo = new MCanBo();
+        $pNhatKy = new MNhatKy();
+        $user = $this->requireAuth(['Admin']);
+        $id = trim($_GET['id'] ?? $_POST['id'] ?? '');
+        if ($id !== '') {
+            $res = $pCanBo->deleteStaff($id);
+            if ($res['success']) {
+                $pNhatKy->log('XoaNhanSu', $user['MaTaiKhoan'], 'CanBo', $id, null, 'DaXoa', 'Xóa nhân sự');
+                $this->setFlash('success', $res['message']);
+            } else {
+                if (!empty($res['hasRelated'])) {
+                    $_SESSION['related_delete_staff'] = [
+                        'id' => $id,
+                        'message' => $res['message']
+                    ];
+                }
+                $this->setFlash('danger', $res['message']);
+            }
+        }
+        $this->redirect('admin', 'users');
+    }
+
+    public function disableUser() {
+        $pCanBo = new MCanBo();
+        $pNhatKy = new MNhatKy();
+        $user = $this->requireAuth(['Admin']);
+        $id = trim($_GET['id'] ?? $_POST['id'] ?? '');
+        if ($id !== '') {
+            $res = $pCanBo->setStaffStatus($id, false);
+            if ($res['success']) {
+                $pNhatKy->log('VoHieuHoaNhanSu', $user['MaTaiKhoan'], 'CanBo', $id, 'SanSang', 'KhongHoatDong', 'Vô hiệu hóa nhân sự');
+                $this->setFlash('success', $res['message']);
+            } else {
+                $this->setFlash('danger', $res['message']);
+            }
+        }
+        $this->redirect('admin', 'users');
+    }
+
+    public function enableUser() {
+        $pCanBo = new MCanBo();
+        $pNhatKy = new MNhatKy();
+        $user = $this->requireAuth(['Admin']);
+        $id = trim($_GET['id'] ?? $_POST['id'] ?? '');
+        if ($id !== '') {
+            $res = $pCanBo->setStaffStatus($id, true);
+            if ($res['success']) {
+                $pNhatKy->log('KichHoatNhanSu', $user['MaTaiKhoan'], 'CanBo', $id, 'KhongHoatDong', 'SanSang', 'Kích hoạt lại nhân sự');
+                $this->setFlash('success', $res['message']);
+            } else {
+                $this->setFlash('danger', $res['message']);
+            }
+        }
+        $this->redirect('admin', 'users');
+    }
+
+    public function assignRole() {
+        $pCanBo = new MCanBo();
+        $pNhatKy = new MNhatKy();
+        $user = $this->requireAuth(['Admin']);
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $maCanBo = trim($_POST['staff_id'] ?? '');
+            $vaiTro = trim($_POST['role'] ?? '');
+            $quyen = trim($_POST['permissions'] ?? 'ALL');
+
+            $res = $pCanBo->assignRole($maCanBo, $vaiTro, $quyen);
+            if ($res['success']) {
+                $pNhatKy->log('PhanQuyenNhanSu', $user['MaTaiKhoan'], 'CanBo', $maCanBo, null, $vaiTro . ' / ' . $quyen, 'Phân quyền nhân sự');
+                $this->setFlash('success', $res['message']);
+            } else {
+                $this->setFlash('danger', $res['message']);
+            }
+        }
+        $this->redirect('admin', 'users');
+    }
+
+    public function downloadUserTemplate() {
+        $this->requireAuth(['Admin']);
+        $excel = new Excel();
+        $excel->download('mau_nhap_nhan_su', [
+            ['HoTen','MaDonVi','ChucVuCongTac','MonGiangDay','VaiTro','TenDangNhap','Email','Sdt'],
+            ['Nguyễn Thị Lan','THPT-01','Thư ký hội đồng','Toán','ThuKyCoiThi','lan_nguyen_ct','lan@example.test','0912345001'],
+            ['Trần Văn Bình','SO-TPHCM','Chuyên viên khảo thí','Ngữ Văn','ThuKyPhucKhao','binh_tran_pk','binh@example.test','0912345002']
+        ]);
+    }
+
+    public function importUsers() {
+        $pCanBo = new MCanBo();
+        $pNhatKy = new MNhatKy();
+        $user = $this->requireAuth(['Admin']);
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_FILES['staff_file']['tmp_name'])) {
+            $this->setFlash('danger', 'Vui lòng chọn file Excel (.xlsx) hoặc CSV (.csv) theo mẫu quy định.');
+            $this->redirect('admin', 'users');
+        }
+
+        try {
+            $excel = new Excel();
+            $rows = $excel->read($_FILES['staff_file'], ['HoTen','MaDonVi','ChucVuCongTac','MonGiangDay','VaiTro','TenDangNhap','Email','Sdt']);
+        } catch (Exception $e) {
+            $this->setFlash('danger', $e->getMessage());
+            $this->redirect('admin', 'users');
+        }
+
+        $successCount = 0;
+        $errorRows = [];
+
+        // Bỏ qua dòng tiêu đề (index 0)
+        for ($i = 1; $i < count($rows); $i++) {
+            $r = $rows[$i];
+            if (empty(array_filter($r, fn($v) => trim((string)$v) !== ''))) {
+                continue;
+            }
+
+            $data = [
+                'HoTen' => trim((string)($r[0] ?? '')),
+                'MaDonVi' => trim((string)($r[1] ?? '')),
+                'ChucVuCongTac' => trim((string)($r[2] ?? '')),
+                'MonGiangDay' => trim((string)($r[3] ?? '')),
+                'VaiTro' => trim((string)($r[4] ?? '')),
+                'TenDangNhap' => trim((string)($r[5] ?? '')),
+                'Email' => trim((string)($r[6] ?? '')),
+                'Sdt' => trim((string)($r[7] ?? '')),
+                'MatKhau' => '123',
+                'QuyenTruyCap' => 'ALL'
+            ];
+
+            $res = $pCanBo->createStaffWithAccount($data);
+            if ($res['success']) {
+                $successCount++;
+            } else {
+                $errorRows[] = [
+                    'line' => $i + 1,
+                    'fullname' => $data['HoTen'],
+                    'username' => $data['TenDangNhap'],
+                    'reason' => $res['message']
+                ];
+            }
+        }
+
+        if ($successCount > 0) {
+            $pNhatKy->log('NhapDanhSachNhanSu', $user['MaTaiKhoan'], 'CanBo', 'BATCH', null, "Them thanh cong $successCount nhan su", 'Nhập danh sách nhân sự hàng loạt');
+        }
+
+        $_SESSION['import_staff_result'] = [
+            'successCount' => $successCount,
+            'errorRows' => $errorRows
+        ];
+
+        if ($successCount > 0 && empty($errorRows)) {
+            $this->setFlash('success', "Đã nhập thành công $successCount nhân sự vào hệ thống.");
+        } elseif ($successCount > 0) {
+            $this->setFlash('warning', "Đã thêm thành công $successCount nhân sự. Có " . count($errorRows) . " dòng dữ liệu lỗi cần chỉnh sửa.");
+        } else {
+            $this->setFlash('danger', "Không có nhân sự nào được thêm. Tất cả " . count($errorRows) . " dòng đều có lỗi dữ liệu.");
+        }
+
+        $this->redirect('admin', 'users');
+    }
+
+    public function schools() {
+        $pDonVi = new MDonVi();
+        $this->requireAuth(['Admin']);
+        $schools = $pDonVi->all();
+        $importResult = $_SESSION['import_schools_result'] ?? null;
+        unset($_SESSION['import_schools_result']);
+        $this->render('schools', [
+            'importResult' => $importResult,
+            'title' => 'Quản Lý Trường Học & Đơn Vị',
+            'schools' => $schools
+        ]);
+    }
+
+    public function downloadSchoolTemplate() {
+        $this->requireAuth(['Admin']);
+        $pDonVi = new MDonVi();
+        $excel = new Excel();
+        $excel->download('mau_don_vi_truong_hoc', [
+            $pDonVi->importHeaders(),
+            ['THPT-07', 'THPT Nguyễn Du', 'THPT', 'TP.HCM', 'KhuVuc_1', '02839990001', 'thpt07@example.test', '300'],
+            ['THCS-07', 'THCS Nguyễn Trãi', 'THCS', 'TP.HCM', 'KhuVuc_2', '02839990002', 'thcs07@example.test', '0'],
+            ['SO-DEMO', 'Sở GD&ĐT mẫu', 'So', 'TP.HCM', 'KhuVuc_1', '02839990003', 'so@example.test', '0']
+        ]);
+    }
+
+    public function importSchools() {
+        $user = $this->requireAuth(['Admin']);
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') $this->redirect('admin', 'schools');
+        try {
+            $pDonVi = new MDonVi();
+            $excel = new Excel();
+            $rows = $excel->read($_FILES['school_file'] ?? [], $pDonVi->importHeaders());
+            $result = $pDonVi->importRows($rows);
+            $_SESSION['import_schools_result'] = $result;
+            if ($result['successCount'] > 0) {
+                $pNhatKy = new MNhatKy();
+                $pNhatKy->log('NhapDanhSachDonVi', $user['MaTaiKhoan'], 'DonVi', 'BATCH', null,
+                    ['SoLuong' => $result['successCount']], 'Nhập danh sách đơn vị và trường học từ Excel');
+            }
+            $this->setFlash(empty($result['errors']) ? 'success' : 'warning',
+                'Đã thêm ' . $result['successCount'] . ' đơn vị; ' . count($result['errors']) . ' dòng lỗi.');
+        } catch (Exception $e) {
+            $this->setFlash('danger', $e->getMessage());
+        }
+        $this->redirect('admin', 'schools');
+    }
+
+    public function createSchool() {
+        $pDonVi = new MDonVi();
+        $this->requireAuth(['Admin']);
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $data = [
+                'MaDonVi' => trim($_POST['school_id'] ?? ''),
+                'TenDonVi' => trim($_POST['school_name'] ?? ''),
+                'LoaiDonVi' => trim($_POST['school_type'] ?? 'THPT'),
+                'DiaChi' => trim($_POST['address'] ?? ''),
+                'KhuVuc' => trim($_POST['region'] ?? 'KhuVuc_1'),
+                'SDT' => trim($_POST['phone'] ?? ''),
+                'Email' => trim($_POST['email'] ?? ''),
+                'TongChiTieu' => intval($_POST['quota'] ?? 0)
+            ];
+
+            if ($pDonVi->create($data)) {
+                $this->setFlash('success', 'Thêm trường học thành công.');
+            } else {
+                $this->setFlash('danger', 'Mã trường đã tồn tại hoặc lỗi tạo trường.');
+            }
+        }
+        $this->redirect('admin', 'schools');
+    }
+
+    public function deleteSchool() {
+        $pDonVi = new MDonVi();
+        $this->requireAuth(['Admin']);
+        $id = $_GET['id'] ?? '';
+        if ($id) {
+            $pDonVi->delete($id);
+            $this->setFlash('success', 'Đã xóa trường học.');
+        }
+        $this->redirect('admin', 'schools');
+    }
+
+    public function quotas() {
+        $pChiTieu = new MChiTieu();
+        $pDonVi = new MDonVi();
+        $this->requireAuth(['Admin']);
+        $quotas = $pChiTieu->all();
+        $thptSchools = $pDonVi->getByLoai('THPT');
+        $this->render('quotas', [
+            'title' => 'Quản Lý Chỉ Tiêu Tuyển Sinh',
+            'quotas' => $quotas,
+            'thptSchools' => $thptSchools
+        ]);
+    }
+
+    public function createQuota() {
+        $pChiTieu = new MChiTieu();
+        $this->requireAuth(['Admin']);
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $data = [
+                'MaChiTieu' => 'CT-' . strtoupper(substr(uniqid(), -5)),
+                'MaTruong' => trim($_POST['school_id'] ?? ''),
+                'NamHoc' => intval($_POST['year'] ?? 2026),
+                'TongChiTieu' => intval($_POST['total_quota'] ?? 0),
+                'LoaiDien' => trim($_POST['quota_type'] ?? 'Thuong'),
+                'SoLuong' => intval($_POST['quantity'] ?? 0)
+            ];
+
+            if ($pChiTieu->create($data)) {
+                $this->setFlash('success', 'Thêm chỉ tiêu tuyển sinh thành công.');
+            } else {
+                $this->setFlash('danger', 'Lỗi lưu chỉ tiêu.');
+            }
+        }
+        $this->redirect('admin', 'quotas');
+    }
+
+    public function updateQuota() {
+        $user = $this->requireAuth(['Admin']);
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') $this->redirect('admin', 'quotas');
+        $pChiTieu = new MChiTieu();
+        $id = $_POST['quota_id'] ?? '';
+        $quantity = $_POST['quantity'] ?? '';
+        $old = is_string($id) ? $pChiTieu->find($id) : null;
+        if (!$old || !$pChiTieu->updateQuantity($id, $quantity)) {
+            $this->setFlash('danger', 'Không cập nhật được. Số lượng phải là số nguyên từ 0 đến 100000.');
+            $this->redirect('admin', 'quotas');
+        }
+        $pNhatKy = new MNhatKy();
+        $pNhatKy->log('CapNhatChiTieu', $user['MaTaiKhoan'], 'ChiTieuTuyenSinh', $id,
+            ['SoLuong' => $old['SoLuong']], ['SoLuong' => (int) $quantity], 'Chỉnh sửa chỉ tiêu tuyển sinh');
+        $this->setFlash('success', 'Đã cập nhật chỉ tiêu và tổng chỉ tiêu của trường.');
+        $this->redirect('admin', 'quotas');
+    }
+
+    public function logs() {
+        $pNhatKy = new MNhatKy();
+        $this->requireAuth(['Admin']);
+        $logs = $pNhatKy->all();
+        $this->render('logs', [
+            'title' => 'Nhật Ký Hệ Thống (Audit Logs)',
+            'logs' => $logs
+        ]);
+    }
+}

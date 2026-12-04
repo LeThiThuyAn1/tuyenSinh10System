@@ -552,3 +552,37 @@ body {
     padding-top: 16px;
     border-top: 1px solid var(--border-color);
 }
+
+/* Icon nét vẽ SVG, dùng màu chữ hiện tại và hoạt động không cần CDN. */
+.ui-icon { display: inline-block; width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; background-color: currentColor; -webkit-mask: var(--icon-image) center / contain no-repeat; mask: var(--icon-image) center / contain no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.icon-graduation { --icon-image: url("../icons/graduation.svg"); }
+.icon-users { --icon-image: url("../icons/users.svg"); }
+.icon-user { --icon-image: url("../icons/user.svg"); }
+.icon-school { --icon-image: url("../icons/school.svg"); }
+.icon-building { --icon-image: url("../icons/building.svg"); }
+.icon-chart { --icon-image: url("../icons/chart.svg"); }
+.icon-clipboard { --icon-image: url("../icons/clipboard.svg"); }
+.icon-file { --icon-image: url("../icons/file.svg"); }
+.icon-edit { --icon-image: url("../icons/edit.svg"); }
+.icon-search { --icon-image: url("../icons/search.svg"); }
+.icon-lock { --icon-image: url("../icons/lock.svg"); }
+.icon-bolt { --icon-image: url("../icons/bolt.svg"); }
+.icon-crown { --icon-image: url("../icons/crown.svg"); }
+.icon-warning { --icon-image: url("../icons/warning.svg"); }
+.icon-check { --icon-image: url("../icons/check.svg"); }
+.icon-close { --icon-image: url("../icons/close.svg"); }
+.icon-print { --icon-image: url("../icons/print.svg"); }
+.icon-target { --icon-image: url("../icons/target.svg"); }
+.icon-book { --icon-image: url("../icons/book.svg"); }
+.icon-gear { --icon-image: url("../icons/gear.svg"); }
+.icon-home { --icon-image: url("../icons/home.svg"); }
+.icon-logout { --icon-image: url("../icons/logout.svg"); }
+.icon-download { --icon-image: url("../icons/download.svg"); }
+.icon-key { --icon-image: url("../icons/key.svg"); }
+.icon-plus { --icon-image: url("../icons/plus.svg"); }
+.icon-delete { --icon-image: url("../icons/delete.svg"); }
+.icon-save { --icon-image: url("../icons/save.svg"); }
+.icon-refresh { --icon-image: url("../icons/refresh.svg"); }
+.icon-award { --icon-image: url("../icons/award.svg"); }
+.icon-message { --icon-image: url("../icons/message.svg"); }
+.icon-megaphone { --icon-image: url("../icons/megaphone.svg"); }

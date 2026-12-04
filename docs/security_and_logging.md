@@ -1,19 +1,40 @@
-# BẢO MẬT, PHÂN QUYỀN VÀ GHI NHẬT KÝ HỆ THỐNG
+# BẢO MẬT, PHÂN QUYỀN VÀ GHI NHẬT KÝ – PHP MVC
 
-Để đảm bảo tính toàn vẹn, bảo mật và khả năng truy vết (Audit Trail) cho kỳ thi tuyển sinh lớp 10, hệ thống tuân thủ các tiêu chuẩn kỹ thuật sau:
+## 1. Xác thực và quản lý phiên
+- Mật khẩu lưu trong `TaiKhoan.MatKhauBam` phải được tạo bằng `password_hash($password, PASSWORD_DEFAULT)`; kiểm tra bằng `password_verify()`.
+- Không lưu mật khẩu dạng văn bản thuần và không tự mã hóa mật khẩu bằng MD5/SHA1.
+- Sử dụng PHP Session để quản lý trạng thái đăng nhập; không bắt buộc JWT/Refresh Token trong ứng dụng PHP MVC truyền thống.
+- Sau khi đăng nhập thành công, nên gọi `session_regenerate_id(true)` để hạn chế Session Fixation.
+- Khi đăng xuất, hủy dữ liệu Session và cookie Session phù hợp.
+- Cookie Session nên bật `HttpOnly`, `Secure` khi chạy HTTPS và `SameSite`.
 
-## 1. Bảo mật dữ liệu & Xác thực
-- **Mật khẩu (Password Hashing):** Tất cả mật khẩu người dùng lưu trong bảng `TaiKhoan` phải được mã hóa bằng thuật toán **Bcrypt** với số vòng lặp (salt rounds) tối thiểu là 10. Tuyệt đối không lưu mật khẩu dạng văn bản thuần (Plaintext).
-- **Xác thực phiên làm việc (JWT):** Sử dụng JSON Web Token với thời gian sống (expiration time) ngắn (ví dụ: 2 giờ) kèm Refresh Token để duy trì phiên làm việc an toàn.
-- **Bảo mật mã phách:** Mã phách (`MaPhach`) được sinh ngẫu nhiên, duy nhất và liên kết với bài thi. Khi in danh sách bàn giao hoặc phân công chấm thi, hệ thống tự động ẩn hoàn toàn Số báo danh và Họ tên thí sinh để đảm bảo tính khách quan tuyệt đối.
+## 2. Phân quyền
+- Dựa trên `VaiTro` và phạm vi công tác/đơn vị/điểm thi được lưu trong CSDL.
+- Kiểm tra quyền tại Controller hoặc lớp kiểm tra quyền dùng chung trước khi thực hiện nghiệp vụ.
+- Không chỉ dựa vào việc ẩn menu/nút trên giao diện.
+- Người dùng chỉ được xem và sửa dữ liệu thuộc phạm vi được giao.
+- Từ chối truy cập trái phép và hiển thị trang thông báo phù hợp; nếu có endpoint AJAX thì trả mã HTTP 403.
 
-## 2. Phân quyền truy cập (RBAC)
-- Người dùng chỉ được thực hiện các chức năng và truy cập dữ liệu phù hợp với vai trò được cấp (`VaiTro`) và phạm vi quản lý (`DonViCongTac` / `MaDiemThi`).
-- Mọi cố gắng truy cập trái phép API sẽ bị từ chối với mã lỗi `403 Forbidden`.
+## 3. Bảo vệ dữ liệu đầu vào
+- Dùng PDO/MySQLi prepared statements để chống SQL Injection.
+- Escape dữ liệu khi xuất ra HTML để hạn chế XSS.
+- Dùng CSRF token cho biểu mẫu thay đổi dữ liệu.
+- Kiểm tra kiểu dữ liệu, độ dài, định dạng và điều kiện nghiệp vụ ở phía server.
+- Với file tải lên: kiểm tra MIME, phần mở rộng, dung lượng; đổi tên file và không cho thực thi file tải lên.
+- Không để file cấu hình, file SQL và log truy cập trực tiếp từ trình duyệt.
 
-## 3. Khả năng truy vết (Audit Trail)
-- Bảng `NhatKyHeThong` ghi nhận tự động mọi thao tác quan trọng:
-  - Cấp tài khoản / Khóa tài khoản / Đổi mật khẩu.
-  - Phân công coi thi, phân công chấm thi.
-  - Điều chỉnh điểm bài thi (lưu điểm cũ, điểm mới, lý do, người thực hiện).
-  - Cấp phách và duyệt kết quả xét tuyển.
+## 4. Ghi nhật ký hệ thống (Audit Trail)
+Bảng `NhatKyHeThong` ghi nhận các thao tác quan trọng, ví dụ:
+- Cấp tài khoản, khóa/mở khóa tài khoản, đặt lại mật khẩu.
+- Thay đổi thông tin nhân sự, phân quyền.
+- Thành lập hội đồng, phân công coi thi/chấm thi.
+- Điều chỉnh điểm bài thi (điểm cũ, điểm mới, lý do, người thực hiện, thời gian).
+- Cấp phách, duyệt và công bố kết quả xét tuyển.
+- Ghi nhận kết quả phúc khảo và xác nhận nhập học khi cần truy vết.
+
+Thông tin nhật ký nên có: tài khoản thực hiện, hành động, thời gian, đối tượng bị tác động và mã đối tượng. Không ghi mật khẩu, token hoặc dữ liệu bí mật vào log.
+
+## 5. Xử lý lỗi
+- Bật hiển thị lỗi chi tiết chỉ trong môi trường phát triển.
+- Môi trường triển khai nên tắt `display_errors`, ghi lỗi vào file log.
+- Thông báo cho người dùng cần dễ hiểu, không để lộ câu SQL, đường dẫn máy chủ hoặc thông tin cấu hình.

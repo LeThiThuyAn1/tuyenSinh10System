@@ -13,7 +13,7 @@ tuyenSinh10System/
 │   └── js/
 │       ├── regex_validator.js  # QUY ĐỊNH TOÀN BỘ CÁC REGEX CHO FRONT-END
 │       └── main.js             # Real-time regex check, popup modal, sự kiện UI
-├── controllers/                # Tầng Controller (Điều phối xử lý nghiệp vụ)
+├── Controller/                # Tầng Controller (Điều phối xử lý nghiệp vụ)
 │   ├── base_controller.php     # Controller cơ sở chứa hàm render view chuẩn Viblo
 │   ├── pages_controller.php    # Điều hướng trang tĩnh & thông báo 404
 │   ├── auth_controller.php     # Đăng nhập, đăng xuất, nút đăng nhập nhanh 8 vai trò
@@ -25,7 +25,7 @@ tuyenSinh10System/
 │   ├── chamthi_controller.php  # Nhập điểm theo phách, khóa điểm môn thi
 │   ├── phuckhao_controller.php # Tiếp nhận & cập nhật điểm phúc khảo
 │   └── thisinh_controller.php  # Hồ sơ, nguyện vọng NV1-NV2-NV3, điểm thi, nhập học, phúc khảo
-├── models/                     # Tầng Model (Giao tiếp CSDL qua DB::getInstance())
+├── Model/                     # Tầng Model (Giao tiếp CSDL qua DB::getInstance())
 │   ├── tai_khoan.php
 │   ├── don_vi.php
 │   ├── chi_tieu.php
@@ -37,7 +37,7 @@ tuyenSinh10System/
 │   ├── phuc_khao.php
 │   ├── xet_tuyen.php           # Cài đặt thuật toán xét tuyển tự động (TH1, TH2, TH3)
 │   └── nhat_ky.php
-├── views/                      # Tầng View (Giao diện hiển thị HTML/PHP)
+├── View/                      # Tầng View (Giao diện hiển thị HTML/PHP)
 │   ├── layouts/
 │   │   └── application.php     # Layout tổng thể chứa <?= $content ?>
 │   ├── pages/
@@ -54,8 +54,7 @@ tuyenSinh10System/
 │   └── thisinh/                # Giao diện Thí sinh / Phụ huynh
 ├── database/
 │   └── tuyensinh10_xampp.sql   # FILE SQL NHẬP TRỰC TIẾP VÀO XAMPP PHPMYADMIN
-├── connection.php              # Lớp DB Singleton kết nối PDO MySQL XAMPP
-├── routes.php                  # Bảng điều hướng Controller & Action
+├── Model/connect.php              # Lớp DB Singleton kết nối PDO MySQL XAMPP
 └── index.php                   # Điểm vào duy nhất (Single Entry Point) của mô hình
 ```
 
