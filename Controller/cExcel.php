@@ -1,5 +1,5 @@
 <?php
-require_once("Library/Excel.php");
+require_once("Model/mExcel.php");
 require_once("Model/mNhapExcel.php");
 class CExcel extends CBase {
     private function format() {
@@ -11,7 +11,7 @@ class CExcel extends CBase {
     }
     public function downloadTemplate() {
         [$kind,$format]=$this->format();
-        $excel=new Excel();
+        $excel=new MExcel();
         $excel->download('mau_'.$kind,[$format['headers'],$format['sample']]);
     }
     public function upload() {
@@ -24,7 +24,7 @@ class CExcel extends CBase {
             $this->redirect($controller,$action);
         }
         try {
-            $excel=new Excel();
+            $excel=new MExcel();
             $rows=$excel->read($_FILES['list_file'] ?? [],$format['headers']);
             $p=new MNhapExcel();
             $result=$p->import($kind,$rows,$_SESSION['user']['MaTaiKhoan']);

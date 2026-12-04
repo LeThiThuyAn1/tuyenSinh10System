@@ -6,20 +6,9 @@
  */
 
 document.addEventListener('DOMContentLoaded', function () {
-    // 1. TỰ ĐỘNG GẮN BỘ KIỂM TRA REGEX CHO MỌI INPUT CÓ DATA-VALIDATE
+    //TỰ ĐỘNG GẮN BỘ KIỂM TRA REGEX CHO MỌI INPUT CÓ DATA-VALIDATE
     initRegexValidation();
-
-    // 2. TỰ ĐỘNG ẨN THÔNG BÁO FLASH SAU 5 GIÂY
-    const alerts = document.querySelectorAll('.alert');
-    alerts.forEach(function (alert) {
-        setTimeout(function () {
-            alert.style.transition = 'opacity 0.5s ease';
-            alert.style.opacity = '0';
-            setTimeout(() => alert.remove(), 500);
-        }, 5000);
-    });
 });
-
 /**
  * Khởi tạo kiểm tra Regex trực tiếp khi người dùng nhập liệu
  */

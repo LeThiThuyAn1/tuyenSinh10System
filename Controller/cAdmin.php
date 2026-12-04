@@ -1,5 +1,5 @@
 <?php
-require_once("Library/Excel.php");
+require_once("Model/mExcel.php");
 /**
  * CONTROLLER: PHÂN HỆ QUẢN TRỊ VIÊN (AdminController)
  */
@@ -188,7 +188,7 @@ class CAdmin extends CBase {
 
     public function downloadUserTemplate() {
         $this->requireAuth(['Admin']);
-        $excel = new Excel();
+        $excel = new MExcel();
         $excel->download('mau_nhap_nhan_su', [
             ['HoTen','MaDonVi','ChucVuCongTac','MonGiangDay','VaiTro','TenDangNhap','Email','Sdt'],
             ['Nguyễn Thị Lan','THPT-01','Thư ký hội đồng','Toán','ThuKyCoiThi','lan_nguyen_ct','lan@example.test','0912345001'],
@@ -206,7 +206,7 @@ class CAdmin extends CBase {
         }
 
         try {
-            $excel = new Excel();
+            $excel = new MExcel();
             $rows = $excel->read($_FILES['staff_file'], ['HoTen','MaDonVi','ChucVuCongTac','MonGiangDay','VaiTro','TenDangNhap','Email','Sdt']);
         } catch (Exception $e) {
             $this->setFlash('danger', $e->getMessage());
@@ -285,7 +285,7 @@ class CAdmin extends CBase {
     public function downloadSchoolTemplate() {
         $this->requireAuth(['Admin']);
         $pDonVi = new MDonVi();
-        $excel = new Excel();
+        $excel = new MExcel();
         $excel->download('mau_don_vi_truong_hoc', [
             $pDonVi->importHeaders(),
             ['THPT-07', 'THPT Nguyễn Du', 'THPT', 'TP.HCM', 'KhuVuc_1', '02839990001', 'thpt07@example.test', '300'],
@@ -299,7 +299,7 @@ class CAdmin extends CBase {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') $this->redirect('admin', 'schools');
         try {
             $pDonVi = new MDonVi();
-            $excel = new Excel();
+            $excel = new MExcel();
             $rows = $excel->read($_FILES['school_file'] ?? [], $pDonVi->importHeaders());
             $result = $pDonVi->importRows($rows);
             $_SESSION['import_schools_result'] = $result;

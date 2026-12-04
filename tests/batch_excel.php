@@ -1,7 +1,7 @@
 <?php
-require_once("Library/Excel.php");
+require_once("Model/mExcel.php");
 require_once("Model/mNhapExcel.php");
-$excel=new Excel();$p=new MNhapExcel();
+$excel=new MExcel();$p=new MNhapExcel();
 $path=tempnam(sys_get_temp_dir(),'batch_test_');
 try {
     foreach ($p->formats() as $kind=>$format) {

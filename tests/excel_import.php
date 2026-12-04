@@ -1,9 +1,9 @@
 <?php
-require_once("Library/Excel.php");
+require_once("Model/mExcel.php");
 require_once("Model/mNhapHoSo.php");
 function expect($value, $message) { if (!$value) throw new RuntimeException($message); }
 $p = new MNhapHoSo();
-$excel = new Excel();
+$excel = new MExcel();
 $headers = $p->headers();
 $row = ['Nguyễn Minh An','2011-06-15','Nam','099900999901','TP.HCM','an@example.test','0909999901','THCS-01','9A1','900001','0.5','8.5','THPT-01','THPT-02','THPT-03'];
 $file = tempnam(sys_get_temp_dir(), 'test_excel_');

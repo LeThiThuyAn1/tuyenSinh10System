@@ -1,5 +1,5 @@
 <?php
-require_once("Library/Excel.php");
+require_once("Model/mExcel.php");
 require_once("Model/mNhapHoSo.php");
 require_once("Model/mNhatKy.php");
 class CCandidateImport extends CBase {
@@ -13,7 +13,7 @@ class CCandidateImport extends CBase {
     public function downloadTemplate() {
         $this->requireAuth(['THPT','THCS','Admin']);
         $p = new MNhapHoSo();
-        $excel = new Excel();
+        $excel = new MExcel();
         $excel->download('mau_ho_so_thi_sinh', [
             $p->headers(),
             ['Nguyễn Minh An','2011-06-15','Nam','099900999901','TP.HCM','an@example.test','0909999901','THCS-01','9A1','900001','0.5','8.5','THPT-01','THPT-02','THPT-03'],
@@ -32,7 +32,7 @@ class CCandidateImport extends CBase {
         }
         try {
             $p = new MNhapHoSo();
-            $excel = new Excel();
+            $excel = new MExcel();
             $rows = $excel->read($_FILES['candidate_file'] ?? [], $p->headers());
             $result = $p->import($rows);
             $_SESSION['import_candidates_result_' . $target] = $result;

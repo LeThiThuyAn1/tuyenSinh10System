@@ -1,6 +1,6 @@
 <?php
-/** Đọc Excel/CSV và tạo mẫu XLSX; không cần cài thư viện bên ngoài. */
-class Excel {
+// Chức năng chung để nhập xuất excel
+class MExcel {
     public function read($file, $headers) {
         if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
             throw new RuntimeException('Không tải được file. Vui lòng chọn lại file.');
