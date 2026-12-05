@@ -76,6 +76,48 @@ function updateParticipation() {
 }
 document.getElementById('participate').addEventListener('change', updateParticipation);
 updateParticipation();
+
+const wishSelectIds = ['selectNV1', 'selectNV2', 'selectNV3'];
+function updateAvailableSchools(changedSelect) {
+    const selectedSchools = new Map();
+
+    // Keep the changed selection; clear later duplicate selections from old data.
+    wishSelectIds.forEach(function (id) {
+        const select = document.getElementById(id);
+        const value = select.value;
+        if (!value) return;
+
+        if (selectedSchools.has(value)) {
+            if (id === changedSelect && changedSelect) {
+                const earlierSelect = document.getElementById(selectedSchools.get(value));
+                earlierSelect.value = '';
+                selectedSchools.set(value, id);
+            } else {
+                select.value = '';
+            }
+        } else {
+            selectedSchools.set(value, id);
+        }
+    });
+
+    wishSelectIds.forEach(function (id) {
+        const select = document.getElementById(id);
+        Array.from(select.options).forEach(function (option) {
+            if (!option.value) return;
+            const selectedInOtherWish = selectedSchools.has(option.value) && selectedSchools.get(option.value) !== id;
+            option.hidden = selectedInOtherWish;
+            option.disabled = selectedInOtherWish;
+        });
+    });
+}
+
+wishSelectIds.forEach(function (id) {
+    document.getElementById(id).addEventListener('change', function () {
+        updateAvailableSchools(id);
+    });
+});
+updateAvailableSchools();
+
 document.getElementById('formWishes').addEventListener('submit', function(e) {
     if (document.getElementById('participate').value === '0') return;
     const values = ['selectNV1','selectNV2','selectNV3'].map(id=>document.getElementById(id).value);
