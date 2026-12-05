@@ -72,7 +72,8 @@ if (isset($_SESSION['flash'])) {
                 <?php elseif ($role === 'ThuKyCoiThi' || $role === 'HoiDongThi'): ?>
                     <a href="index.php?controller=coithi&action=index" class="nav-item active"><span class="ui-icon icon-clipboard" aria-hidden="true"></span> Phân Công Coi Thi</a>
                 <?php elseif ($role === 'ThuKyChamThi' || $role === 'HoiDongCham'): ?>
-                    <a href="index.php?controller=chamthi&action=index" class="nav-item active"><span class="ui-icon icon-edit" aria-hidden="true"></span> Nhập Điểm Theo Phách</a>
+                    <a href="index.php?controller=chamthi&action=assignments" class="nav-item <?= ($_GET['action']??'')==='assignments'?'active':'' ?>"><span class="ui-icon icon-users" aria-hidden="true"></span> Quản lý công tác chấm thi</a>
+                    <a href="index.php?controller=chamthi&action=index" class="nav-item <?= in_array($_GET['action']??'index',['index','scores'])?'active':'' ?>"><span class="ui-icon icon-edit" aria-hidden="true"></span> Quản lý điểm bài thi</a>
                 <?php elseif ($role === 'ThuKyPhucKhao' || $role === 'HoiDongPhucKhao'): ?>
                     <a href="index.php?controller=phuckhao&action=index" class="nav-item active"><span class="ui-icon icon-search" aria-hidden="true"></span> Xử Lý Phúc Khảo</a>
                 <?php elseif ($role === 'ThiSinh'): ?>
@@ -84,7 +85,7 @@ if (isset($_SESSION['flash'])) {
                     <a href="index.php?controller=thisinh&action=appeal" class="nav-item <?= ($_GET['action'] ?? '') === 'appeal' ? 'active' : '' ?>"><span class="ui-icon icon-clipboard" aria-hidden="true"></span> Đơn Phúc Khảo</a>
                 <?php endif; ?>
 
-                <a class="nav-item" href="index.php?controller=auth&action=changePassword"><span class="ui-icon icon-key" aria-hidden="true"></span> Đổi mật khẩu</a>
+                <?php if (!in_array($role,['ThuKyChamThi','HoiDongCham'],true)): ?><a class="nav-item" href="index.php?controller=auth&action=changePassword"><span class="ui-icon icon-key" aria-hidden="true"></span> Đổi mật khẩu</a><?php endif; ?>
             </nav>
         </aside>
 

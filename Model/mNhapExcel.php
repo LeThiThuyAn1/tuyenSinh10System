@@ -1,4 +1,5 @@
 <?php
+require_once("Model/mThoiHan.php");
 require_once("Model/connect.php");
 require_once("Model/mBaiThi.php");
 require_once("Model/mCoiThi.php");
@@ -6,6 +7,7 @@ require_once("Model/mPhucKhao.php");
 require_once("Model/mNhatKy.php");
 require_once("Model/mQuyen.php");
 require_once("Model/mXetTuyen.php");
+/** Danh sách mẫu và xử lý các chức năng nhập Excel còn lại. */
 class MNhapExcel {
     public function formats() {
         return [
@@ -41,9 +43,13 @@ class MNhapExcel {
         ];
     }
 
-    public function import($kind, $rows, $actor) {
+    public function import($kind, $rows, $actor, $bag=null) {
         $format = $this->formats()[$kind];
-        $result = ['successCount'=>0, 'errors'=>[]];
+        $result = [
+            'successCount' => 0,
+            'skippedCount' => 0,
+            'errors' => []
+        ];
         $sourceLines=[];
         if ($kind==='supplementary') {
             $p=new Connect();$con=$p->connect();$sorted=[];
@@ -63,11 +69,25 @@ class MNhapExcel {
             try {
                 if (count($row) !== count($format['headers'])) throw new RuntimeException('Số cột không đúng mẫu.');
                 $data = array_combine($format['headers'], $row);
+
+                // Bỏ qua bài có mã phách nhưng chưa nhập điểm
+                if (
+                    $kind === 'scores' &&
+                    $data['MaPhach'] !== '' &&
+                    $data['DiemVong1'] === '' &&
+                    $data['DiemVong2'] === '' &&
+                    $data['DiemVong3'] === '' &&
+                    $data['LyDo'] === ''
+                ) {
+                    $result['skippedCount']++;
+                    continue;
+                }
+
                 $key = $row[0];
                 if ($kind === 'quotas') $key = implode('|', $row);
                 if ($kind === 'proctors') $key = implode('|', $row);
                 if (isset($seen[$key])) throw new RuntimeException('Dữ liệu lặp lại trong cùng file.');
-                $this->save($kind, $data, $actor);
+                $this->save($kind, $data, $actor, $bag);
                 $seen[$key] = true;
                 $result['successCount']++;
             } catch (Exception $e) {
@@ -102,9 +122,10 @@ class MNhapExcel {
         $stmt->execute($data);
     }
 
-    public function save($kind, $d, $actor) {
+    public function save($kind, $d, $actor, $bag=null) {
         foreach ($d as $field=>$value) {
-            if ($value === '' && !in_array($field, ['DiemVong3','NV2','NV3'], true)) throw new RuntimeException('Thiếu cột bắt buộc: '.$field.'.');
+            if ($value === '' && !in_array($field, ['DiemVong3','NV2','NV3'], true) && !($kind==='scores' && $field==='LyDo')) throw new RuntimeException('Thiếu cột bắt buộc: '.$field.'.');
+            if (str_starts_with($field,'Ma') && !preg_match('/^[A-Za-z0-9_-]{1,50}$/',$value)) throw new RuntimeException('Mã '.$field.' chỉ gồm chữ, số, gạch ngang hoặc gạch dưới, tối đa 50 ký tự.');
             if (mb_strlen($value) > 500) throw new RuntimeException('Nội dung cột '.$field.' quá dài.');
         }
         $p=new Connect(); $con=$p->connect();
@@ -197,8 +218,10 @@ class MNhapExcel {
                     $stmt=$con->prepare('SELECT bt.*,m.TrangThaiKhoaDiem FROM BaiThi bt JOIN BiBaiThi b ON bt.MaBi=b.MaBi JOIN MonThi m ON b.MaMonThi=m.MaMonThi WHERE bt.MaPhach=:id FOR UPDATE');
                     $stmt->execute(['id'=>$d['MaPhach']]);$old=$stmt->fetch();
                     if (!$old || $old['TrangThaiKhoaDiem']==='DaKhoa') throw new RuntimeException('Mã phách không tồn tại hoặc môn đã khóa điểm.');
+                    if ($bag!==null && $old['MaBi']!==$bag) throw new RuntimeException('Mã phách không thuộc bì đang chọn.');
+                    $mode=$old['TrangThaiNhapDiem']==='LechDiem'?'third':'input';
                     $pBaiThi=new MBaiThi();
-                    if (!$pBaiThi->updateScore($old['MaBaiThi'],$d['DiemVong1'],$d['DiemVong2'],$d['DiemVong3']===''?null:$d['DiemVong3'],$d['LyDo'],$actor)) throw new RuntimeException('Không lưu được điểm.');
+                    if (!$pBaiThi->updateScore($old['MaBaiThi'],$d['DiemVong1'],$d['DiemVong2'],$d['DiemVong3']===''?null:$d['DiemVong3'],'Nhập Excel',$actor,$mode)) throw new RuntimeException('Không lưu được điểm.');
                     break;
                 case 'appeals':
                     if (!is_numeric($d['DiemMoi']) || $d['DiemMoi']<0 || $d['DiemMoi']>10) throw new RuntimeException('Điểm phúc khảo phải từ 0 đến 10.');
@@ -209,6 +232,7 @@ class MNhapExcel {
                     if (!$pPhucKhao->updateResult($d['MaPhucKhao'],$d['DiemMoi'],$d['GhiChu'],$d['MaCanBo'],$actor)) throw new RuntimeException('Không lưu được kết quả phúc khảo.');
                     break;
                 case 'wishes':
+                    $period=new MThoiHan();if(!$period->isOpen('HAN-NV'))throw new RuntimeException('Ngoài thời hạn đăng ký nguyện vọng.');
                     $student=$this->exists($con,'HoSoThiSinh','SoBaoDanh',$d['SoBaoDanh']);
                     $stmt=$con->prepare('SELECT COUNT(*) FROM KetQuaXetTuyen WHERE MaThiSinh=:id');$stmt->execute(['id'=>$student['MaThiSinh']]);
                     if ($stmt->fetchColumn()>0) throw new RuntimeException('Thí sinh đã có kết quả xét tuyển, không thay đổi nguyện vọng.');

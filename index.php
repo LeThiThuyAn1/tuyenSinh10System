@@ -50,7 +50,7 @@ $controllers = [
     'thcs' => ['index', 'importCandidates', 'downloadCandidateTemplate', 'decideProfileRequest', 'createCandidate', 'editCandidate', 'deleteCandidate'],
     'thpt' => ['index', 'importCandidates', 'downloadCandidateTemplate', 'results', 'supplementary', 'runSupplementary'],
     'coithi' => ['index', 'createSchedule', 'assign', 'deleteAssign'],
-    'chamthi' => ['index', 'scores', 'saveScore', 'lockSubject', 'publishSubject'],
+    'chamthi' => ['index', 'scores', 'saveScore', 'lockSubject', 'publishSubject', 'saveBatch', 'assignments', 'saveAssignment', 'cancelAssignment', 'exportScores', 'exportAssignments'],
     'phuckhao' => ['index', 'updateAppeal'],
     'thisinh' => ['index', 'profile', 'profileRequests', 'requestProfileChange', 'preferences', 'savePreferences', 'scores', 'admission', 'appeal', 'sendAppeal', 'confirmEnrollment']
 ];
@@ -62,7 +62,7 @@ if (!is_string($controller) || !is_string($action) || !array_key_exists($control
 }
 
 // Request chỉ đọc dùng GET; thay đổi dữ liệu phải gửi POST với token biểu mẫu.
-$readActions=['index','home','error','login','users','schools','quotas','logs','councils','phach','printPhach','admission','statistics','exportScoreReport','results','supplementary','scores','profile','profileRequests','preferences','appeal','downloadUserTemplate','downloadSchoolTemplate','downloadCandidateTemplate','downloadTemplate','changePassword'];
+$readActions=['exportScores','exportAssignments','index','home','error','login','users','schools','quotas','logs','councils','phach','printPhach','admission','statistics','exportScoreReport','results','supplementary','scores','assignments','profile','profileRequests','preferences','appeal','downloadUserTemplate','downloadSchoolTemplate','downloadCandidateTemplate','downloadTemplate','changePassword'];
 if (!in_array($action,$readActions,true)) {
     if (($_SERVER['REQUEST_METHOD']??'GET')!=='POST') {http_response_code(405);header('Allow: POST');echo 'Vui lòng gửi biểu mẫu để thực hiện thao tác.';exit;}
     $token=$_POST['csrf_token']??'';
