@@ -66,6 +66,7 @@ function initRegexValidation() {
                 let formValid = true;
                 const formInputs = form.querySelectorAll('[data-validate]');
                 formInputs.forEach(function (fi) {
+                    if (!fi.required && fi.value.trim() === '') return; // bỏ qua ô không bắt buộc đang trống
                     const r = fi.getAttribute('data-validate');
                     const res = window.testRegex(r, fi.value);
                     if (!res.isValid) {
