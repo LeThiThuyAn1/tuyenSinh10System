@@ -5,6 +5,7 @@
 require_once("Model/mDonVi.php");
 require_once("Model/mXetTuyen.php");
 require_once("Model/mChiTieu.php");
+require_once("Model/mThoiHan.php");
 require_once("Model/mThiSinh.php");
 
 class CThpt extends CBase {
@@ -54,36 +55,42 @@ class CThpt extends CBase {
     public function supplementary() {
         $pDonVi = new MDonVi();
         $pXetTuyen = new MXetTuyen();
+        $pThoiHan = new MThoiHan();
         $user = $this->requireAuth(['THPT', 'Admin']);
         $schoolId = $this->schoolScope($user, $_GET['school_id'] ?? '');
         $schools = $pDonVi->getByLoai('THPT');
-        if ($user['VaiTro'] !== 'Admin') $schools = array_values(array_filter($schools, function ($school) use ($schoolId) { return $school['MaDonVi'] === $schoolId; }));
-        $allResults = $pXetTuyen->getAllResults(['BoSung'=>true]);
+        if ($user['VaiTro'] !== 'Admin') {
+            $schools = array_values(array_filter($schools, function ($school) use ($schoolId) {
+                return $school['MaDonVi'] === $schoolId;
+            }));
+        }
 
+        $overview = $pXetTuyen->getSupplementaryOverview($schoolId);
+        $supplementaryResults = $pXetTuyen->getAllResults(['MaTruong' => $schoolId, 'KetQua' => 'TrungTuyenBoSung']);
         $this->render('supplementary', [
             'title' => 'Xét Tuyển Bổ Sung Vào Lớp 10',
             'schools' => $schools,
-            'failedCandidates' => $allResults,
-            'currentSchool' => $schoolId
+            'currentSchool' => $schoolId,
+            'overview' => $overview,
+            'supplementaryResults' => $supplementaryResults,
+            'supplementaryOpen' => $pThoiHan->supplementaryOpen()
         ]);
     }
 
     public function runSupplementary() {
         $pXetTuyen = new MXetTuyen();
         $user = $this->requireAuth(['THPT', 'Admin']);
-        $candidateId = $_POST['candidate_id'] ?? '';
         $schoolId = $this->schoolScope($user, $_POST['school_id'] ?? '');
 
-        if ($candidateId && $schoolId) {
-            $ok = $pXetTuyen->admitSupplementary($candidateId, $schoolId, $user['MaTaiKhoan']);
-            if (!$ok) {
-                $this->setFlash('danger', 'Không thể lưu kết quả xét tuyển bổ sung.');
-                $this->redirect('thpt', 'supplementary');
-            }
-            $this->setFlash('success', 'Đã xét tuyển bổ sung thành công cho thí sinh vào trường!');
+        $result = $pXetTuyen->runSupplementarySelection($schoolId, $user['MaTaiKhoan']);
+        if (!empty($result['success'])) {
+            $this->setFlash('success', $result['message']);
+        } else {
+            $this->setFlash('danger', $result['message'] ?? 'Không thể xử lý kết quả xét tuyển bổ sung. Vui lòng thử lại.');
         }
-        $this->redirect('thpt', 'supplementary');
+        $this->redirect('thpt', 'supplementary', ['school_id' => $schoolId]);
     }
+
     public function importCandidates() {
         $this->requireAuth(['THPT', 'Admin']);
         require_once("Controller/cCandidateImport.php");

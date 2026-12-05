@@ -58,6 +58,7 @@ if (isset($_SESSION['flash'])) {
                     <a href="index.php?controller=admin&action=quotas" class="nav-item <?= ($_GET['action'] ?? '') === 'quotas' ? 'active' : '' ?>"><span class="ui-icon icon-chart" aria-hidden="true"></span> Chỉ Tiêu Tuyển Sinh</a>
                     <a href="index.php?controller=admin&action=logs" class="nav-item <?= ($_GET['action'] ?? '') === 'logs' ? 'active' : '' ?>"><span class="ui-icon icon-file" aria-hidden="true"></span> Nhật Ký Hệ Thống</a>
                 <?php elseif ($role === 'SoGDDT'): ?>
+                    <a href="index.php?controller=thisinh&action=soSearch" class="nav-item <?= ($_GET['action'] ?? '') === 'soSearch' || ($_GET['action'] ?? '') === 'soView' ? 'active' : '' ?>"><span class="ui-icon icon-users" aria-hidden="true"></span> Tra Cứu Hồ Sơ Thí Sinh</a>
                     <a href="index.php?controller=sogddt&action=index" class="nav-item <?= empty($_GET['action']) || $_GET['action'] === 'index' ? 'active' : '' ?>"><span class="ui-icon icon-building" aria-hidden="true"></span> Tổng Quan Sở GD&ĐT</a>
                     <a href="index.php?controller=sogddt&action=councils" class="nav-item <?= ($_GET['action'] ?? '') === 'councils' ? 'active' : '' ?>"><span class="ui-icon icon-clipboard" aria-hidden="true"></span> Điểm & Hội Đồng Thi</a>
                     <a href="index.php?controller=sogddt&action=phach" class="nav-item <?= ($_GET['action'] ?? '') === 'phach' ? 'active' : '' ?>"><span class="ui-icon icon-file" aria-hidden="true"></span> Quản Lý Phách</a>
@@ -78,7 +79,8 @@ if (isset($_SESSION['flash'])) {
                     <a href="index.php?controller=phuckhao&action=index" class="nav-item active"><span class="ui-icon icon-search" aria-hidden="true"></span> Xử Lý Phúc Khảo</a>
                 <?php elseif ($role === 'ThiSinh'): ?>
                     <a href="index.php?controller=thisinh&action=index" class="nav-item <?= empty($_GET['action']) || $_GET['action'] === 'index' ? 'active' : '' ?>"><span class="ui-icon icon-home" aria-hidden="true"></span> Trang Cá Nhân Thí Sinh</a>
-                    <a href="index.php?controller=thisinh&action=profileRequests" class="nav-item <?= ($_GET['action'] ?? '') === 'profileRequests' ? 'active' : '' ?>"><span class="ui-icon icon-edit" aria-hidden="true"></span> Yêu Cầu Chỉnh Sửa Hồ Sơ</a>
+                    <a href="index.php?controller=thisinh&action=profile" class="nav-item <?= ($_GET['action'] ?? '') === 'profile' ? 'active' : '' ?>"><span class="ui-icon icon-file" aria-hidden="true"></span> Xem Hồ Sơ Thí Sinh</a>
+                    <a href="index.php?controller=thisinh&action=profileRequests" class="nav-item <?= ($_GET['action'] ?? '') === 'profileRequests' ? 'active' : '' ?>"><span class="ui-icon icon-edit" aria-hidden="true"></span> Chỉnh Sửa Hồ Sơ</a>
                     <a href="index.php?controller=thisinh&action=preferences" class="nav-item <?= ($_GET['action'] ?? '') === 'preferences' ? 'active' : '' ?>"><span class="ui-icon icon-target" aria-hidden="true"></span> Đăng Ký Nguyện Vọng</a>
                     <a href="index.php?controller=thisinh&action=scores" class="nav-item <?= ($_GET['action'] ?? '') === 'scores' ? 'active' : '' ?>"><span class="ui-icon icon-chart" aria-hidden="true"></span> Tra Cứu Điểm Thi</a>
                     <a href="index.php?controller=thisinh&action=admission" class="nav-item <?= ($_GET['action'] ?? '') === 'admission' ? 'active' : '' ?>"><span class="ui-icon icon-graduation" aria-hidden="true"></span> Trúng Tuyển & Nhập Học</a>

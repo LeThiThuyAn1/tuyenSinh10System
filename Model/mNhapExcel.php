@@ -38,8 +38,6 @@ class MNhapExcel {
             'wishes'=>['title'=>'nguyện vọng thí sinh', 'page'=>['sogddt','admission'], 'roles'=>['Admin','SoGDDT','THCS'],
                 'headers'=>['SoBaoDanh','NV1','NV2','NV3'],
                 'sample'=>['900001','THPT-01','THPT-02','THPT-03']],
-            'supplementary'=>['title'=>'xét tuyển bổ sung', 'page'=>['thpt','supplementary'], 'roles'=>['Admin','THPT'],
-                'headers'=>['SoBaoDanh','MaTruong'], 'sample'=>['100101','THPT-06']]
         ];
     }
 
@@ -51,16 +49,6 @@ class MNhapExcel {
             'errors' => []
         ];
         $sourceLines=[];
-        if ($kind==='supplementary') {
-            $p=new Connect();$con=$p->connect();$sorted=[];
-            $stmt=$con?$con->prepare('SELECT kq.DiemXetTuyen FROM KetQuaXetTuyen kq JOIN HoSoThiSinh hs ON kq.MaThiSinh=hs.MaThiSinh WHERE hs.SoBaoDanh=:sbd LIMIT 1'):null;
-            for ($line=1;$line<count($rows);$line++) {
-                $score=-1;if ($stmt) {$stmt->execute(['sbd'=>trim((string)($rows[$line][0]??''))]);$found=$stmt->fetchColumn();if($found!==false)$score=(float)$found;}
-                $sorted[]=['row'=>$rows[$line],'line'=>$line+1,'score'=>$score];
-            }
-            usort($sorted,function($a,$b){return $b['score']<=>$a['score'] ?: $a['line']<=>$b['line'];});
-            $rows=[$rows[0]];foreach($sorted as $item){$rows[]=$item['row'];$sourceLines[count($rows)-1]=$item['line'];}
-        }
         $seen = [];
         for ($i=1; $i<count($rows); $i++) {
             $row = array_map(function ($value) { return trim((string)$value); }, $rows[$i]);
@@ -149,7 +137,6 @@ class MNhapExcel {
                     if (!in_array($stmt->fetchColumn(),$scope['sites'],true)) throw new RuntimeException('Đơn phúc khảo ngoài phạm vi.');
                     $d['MaCanBo']=$scope['officer'];
                 }
-                if ($kind==='supplementary' && (!$scope['unit']||$d['MaTruong']!==$scope['unit'])) throw new RuntimeException('Chỉ được tiếp nhận vào trường của bạn.');
                 if ($kind==='wishes') {
                     $profile=$this->exists($con,'HoSoThiSinh','SoBaoDanh',$d['SoBaoDanh']);
                     if (!$scope['unit']||$profile['MaTruongTHCS']!==$scope['unit']) throw new RuntimeException('Thí sinh không thuộc trường THCS của bạn.');
@@ -244,11 +231,6 @@ class MNhapExcel {
                     }
                     $stmt=$con->prepare('DELETE FROM NguyenVong WHERE MaThiSinh=:id');$stmt->execute(['id'=>$student['MaThiSinh']]);
                     foreach ($used as $index=>$school) $this->insert($con,'NguyenVong',['MaNguyenVong'=>'NV-'.$student['MaThiSinh'].'-'.($index+1),'MaThiSinh'=>$student['MaThiSinh'],'MaTruong'=>$school,'ThuTuNguyenVong'=>$index+1,'LoaiDien'=>'Thuong','TrangThai'=>'HopLe']);
-                    break;
-                case 'supplementary':
-                    $student=$this->exists($con,'HoSoThiSinh','SoBaoDanh',$d['SoBaoDanh']);
-                    $pXetTuyen=new MXetTuyen();
-                    if (!$pXetTuyen->admitSupplementary($student['MaThiSinh'],$d['MaTruong'],$actor)) throw new RuntimeException('Không tiếp nhận được: thí sinh đã trúng tuyển, trường đủ hoặc chưa có chỉ tiêu.');
                     break;
                 default: throw new RuntimeException('Chức năng nhập không hợp lệ.');
             }

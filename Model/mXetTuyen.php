@@ -194,7 +194,6 @@ class MXetTuyen {
     }
 
     public function confirmEnrollment($maThiSinh, $maKQ, $status = 'DaNhapHoc') {
-        $period=new MThoiHan();if(!$period->isOpen('HAN-NHAPHOC'))return false;
         $p = new Connect(); $con = $p->connect();
         if (!$con || !in_array($status,['DaNhapHoc','KhongNhapHoc'],true)) return false;
         try {
@@ -205,13 +204,13 @@ class MXetTuyen {
             if (!$stmt->fetch()) throw new RuntimeException('Không có kết quả trúng tuyển đã công bố.');
             $stmt=$con->prepare("SELECT * FROM XacNhanNhapHoc WHERE MaThiSinh=:candidate FOR UPDATE");
             $stmt->execute(['candidate'=>$maThiSinh]); $old=$stmt->fetch();
+            // Mỗi thí sinh chỉ được ghi nhận lựa chọn một lần; không cho phép ghi đè.
             if ($old) {
-                $stmt=$con->prepare("UPDATE XacNhanNhapHoc SET MaKetQuaXetTuyen=:result,TrangThaiXacNhan=:status,ThoiGianXacNhan=NOW() WHERE MaThiSinh=:candidate");
-                $stmt->execute(['result'=>$maKQ,'candidate'=>$maThiSinh,'status'=>$status]);
-            } else {
-                $stmt=$con->prepare("INSERT INTO XacNhanNhapHoc (MaXacNhan,MaThiSinh,MaKetQuaXetTuyen,TrangThaiXacNhan,ThoiGianXacNhan) VALUES (:id,:candidate,:result,:status,NOW())");
-                $stmt->execute(['id'=>'NNH-'.$maThiSinh,'candidate'=>$maThiSinh,'result'=>$maKQ,'status'=>$status]);
+                throw new RuntimeException('Thí sinh đã xác nhận lựa chọn nhập học trước đó.');
             }
+
+            $stmt=$con->prepare("INSERT INTO XacNhanNhapHoc (MaXacNhan,MaThiSinh,MaKetQuaXetTuyen,TrangThaiXacNhan,ThoiGianXacNhan) VALUES (:id,:candidate,:result,:status,NOW())");
+            $stmt->execute(['id'=>'NNH-'.$maThiSinh,'candidate'=>$maThiSinh,'result'=>$maKQ,'status'=>$status]);
             $log = new MNhatKy();
             $log->log('XacNhanNhapHoc',$_SESSION['user']['MaTaiKhoan'] ?? null,'ThiSinh',$maThiSinh,$old ?: null,$status,'Thí sinh cập nhật xác nhận nhập học');
             $con->commit(); return true;
@@ -221,35 +220,296 @@ class MXetTuyen {
         }
     }
 
-    public function admitSupplementary($candidateId, $schoolId, $actor = null) {
-        $period=new MThoiHan();if(!$period->supplementaryOpen())return false;
-        $p = new Connect(); $con = $p->connect();
-        if (!$con) return false;
+
+    /**
+     * Tổng hợp dữ liệu phục vụ use case Xét tuyển bổ sung của trường THPT.
+     * Chỉ lấy thí sinh có kết quả chính thức đã công bố, có nguyện vọng hợp lệ
+     * vào trường đang xem và chưa xác nhận nhập học ở trường khác.
+     */
+    public function getSupplementaryOverview($schoolId) {
+        $p = new Connect();
+        $con = $p->connect();
+        if (!$con) {
+            return [
+                'school' => null, 'quota' => 0, 'confirmed' => 0, 'remaining' => 0,
+                'pending' => 0, 'mainRoundReady' => false, 'candidates' => []
+            ];
+        }
+
+        $stmt = $con->prepare("
+            SELECT t.MaTruong, d.TenDonVi,
+                   c.SoLuong AS ChiTieu,
+                   c.NamHoc
+            FROM TruongTHPT t
+            JOIN DonVi d ON d.MaDonVi = t.MaTruong
+            LEFT JOIN ChiTieuTuyenSinh c ON c.MaTruong = t.MaTruong
+                AND c.LoaiDien = 'Thuong' AND c.TrangThai = 'HieuLuc'
+                AND c.NamHoc = (
+                    SELECT MAX(c2.NamHoc) FROM ChiTieuTuyenSinh c2
+                    WHERE c2.MaTruong = t.MaTruong
+                      AND c2.LoaiDien = 'Thuong' AND c2.TrangThai = 'HieuLuc'
+                )
+            WHERE t.MaTruong = :school AND t.TrangThaiHoatDong = 'HoatDong'
+            LIMIT 1
+        ");
+        $stmt->execute(['school' => $schoolId]);
+        $school = $stmt->fetch() ?: null;
+        $quota = (int)($school['ChiTieu'] ?? 0);
+
+        $stmt = $con->prepare("
+            SELECT COUNT(DISTINCT kq.MaThiSinh)
+            FROM KetQuaXetTuyen kq
+            JOIN XacNhanNhapHoc xn ON xn.MaKetQuaXetTuyen = kq.MaKetQuaXetTuyen
+            WHERE kq.MaTruong = :school
+              AND kq.KetQua LIKE 'TrungTuyen%'
+              AND xn.TrangThaiXacNhan = 'DaNhapHoc'
+        ");
+        $stmt->execute(['school' => $schoolId]);
+        $confirmed = (int)$stmt->fetchColumn();
+
+        $stmt = $con->prepare("
+            SELECT COUNT(*)
+            FROM KetQuaXetTuyen kq
+            LEFT JOIN XacNhanNhapHoc xn ON xn.MaKetQuaXetTuyen = kq.MaKetQuaXetTuyen
+            WHERE kq.MaTruong = :school
+              AND kq.DotXetTuyen = 'BoSung'
+              AND (kq.TrangThaiCongBo <> 'DaCongBo' OR xn.MaXacNhan IS NULL)
+        ");
+        $stmt->execute(['school' => $schoolId]);
+        $pending = (int)$stmt->fetchColumn();
+
+        $stmt = $con->query("
+            SELECT COUNT(*) AS Tong,
+                   SUM(CASE WHEN TrangThaiCongBo <> 'DaCongBo' THEN 1 ELSE 0 END) AS ChuaCongBo
+            FROM KetQuaXetTuyen
+            WHERE DotXetTuyen = 'ChinhThuc'
+        ");
+        $mainStatus = $stmt->fetch() ?: ['Tong' => 0, 'ChuaCongBo' => 0];
+        $mainRoundReady = (int)$mainStatus['Tong'] > 0 && (int)$mainStatus['ChuaCongBo'] === 0;
+
+        $candidates = [];
+        if ($school) {
+            $sql = "
+                SELECT kq.MaKetQuaXetTuyen, kq.MaThiSinh, kq.MaTruong AS MaTruongCu, kq.DiemXetTuyen,
+                       ts.HoTen, ts.CCCD, hs.SoBaoDanh, hs.LopHoc,
+                       nvTruong.MaNguyenVong AS MaNguyenVongPhuHop,
+                       nvTruong.ThuTuNguyenVong AS ThuTuNguyenVongPhuHop,
+                       xn.TrangThaiXacNhan,
+                       dvTHCS.TenDonVi AS TruongTHCS,
+                       dsNV.DanhSachNguyenVong,
+                       diem.DiemToan, diem.DiemVan, diem.DiemAnh
+                FROM KetQuaXetTuyen kq
+                JOIN ThiSinh ts ON ts.MaThiSinh = kq.MaThiSinh
+                JOIN HoSoThiSinh hs ON hs.MaThiSinh = kq.MaThiSinh
+                JOIN NguyenVong nvTruong ON nvTruong.MaThiSinh = kq.MaThiSinh
+                    AND nvTruong.MaTruong = :school
+                    AND nvTruong.TrangThai = 'HopLe'
+                LEFT JOIN XacNhanNhapHoc xn ON xn.MaThiSinh = kq.MaThiSinh
+                LEFT JOIN DonVi dvTHCS ON dvTHCS.MaDonVi = hs.MaTruongTHCS
+                LEFT JOIN (
+                    SELECT nv.MaThiSinh,
+                           GROUP_CONCAT(CONCAT('NV', nv.ThuTuNguyenVong, ': ', dv.TenDonVi)
+                               ORDER BY nv.ThuTuNguyenVong SEPARATOR ' | ') AS DanhSachNguyenVong
+                    FROM NguyenVong nv
+                    JOIN DonVi dv ON dv.MaDonVi = nv.MaTruong
+                    WHERE nv.TrangThai = 'HopLe'
+                    GROUP BY nv.MaThiSinh
+                ) dsNV ON dsNV.MaThiSinh = kq.MaThiSinh
+                LEFT JOIN (
+                    SELECT bt.SoBaoDanh,
+                           MAX(CASE WHEN b.MaMonThi = 'TOAN' THEN bt.DiemSo END) AS DiemToan,
+                           MAX(CASE WHEN b.MaMonThi = 'VAN' THEN bt.DiemSo END) AS DiemVan,
+                           MAX(CASE WHEN b.MaMonThi = 'ANH' THEN bt.DiemSo END) AS DiemAnh
+                    FROM BaiThi bt
+                    JOIN BiBaiThi b ON b.MaBi = bt.MaBi
+                    GROUP BY bt.SoBaoDanh
+                ) diem ON diem.SoBaoDanh = hs.SoBaoDanh
+                WHERE kq.DotXetTuyen = 'ChinhThuc'
+                  AND kq.TrangThaiCongBo = 'DaCongBo'
+                  AND (
+                      kq.KetQua = 'KhongTrungTuyen'
+                      OR xn.TrangThaiXacNhan = 'KhongNhapHoc'
+                  )
+                  AND (xn.TrangThaiXacNhan IS NULL OR xn.TrangThaiXacNhan = 'KhongNhapHoc')
+                ORDER BY kq.DiemXetTuyen DESC,
+                         nvTruong.ThuTuNguyenVong ASC,
+                         hs.SoBaoDanh ASC
+            ";
+            $stmt = $con->prepare($sql);
+            $stmt->execute(['school' => $schoolId]);
+            $candidates = $stmt->fetchAll();
+        }
+
+        return [
+            'school' => $school,
+            'quota' => $quota,
+            'confirmed' => $confirmed,
+            'remaining' => max(0, $quota - $confirmed),
+            'pending' => $pending,
+            'mainRoundReady' => $mainRoundReady,
+            'candidates' => $candidates
+        ];
+    }
+
+    /**
+     * Xét tuyển bổ sung theo danh sách xếp hạng điểm xét tuyển.
+     * Chỉ tiêu còn thiếu = chỉ tiêu trường - số thí sinh đã xác nhận nhập học.
+     * Kết quả mới ở trạng thái chờ Sở GD&ĐT duyệt và công bố.
+     */
+    public function runSupplementarySelection($schoolId, $actor = null) {
+        $period = new MThoiHan();
+        if (!$period->supplementaryOpen()) {
+            return ['success' => false, 'message' => 'Đợt xét tuyển bổ sung chưa mở hoặc đợt xác nhận nhập học chính thức chưa kết thúc.'];
+        }
+
+        $p = new Connect();
+        $con = $p->connect();
+        if (!$con) return ['success' => false, 'message' => 'Không kết nối được cơ sở dữ liệu.'];
+
         try {
-            $ownTransaction=!$con->inTransaction();
-            if ($ownTransaction) $con->beginTransaction();
-            $stmt=$con->prepare("SELECT MaTruong FROM TruongTHPT WHERE MaTruong=:id AND TrangThaiHoatDong='HoatDong' FOR UPDATE");
-            $stmt->execute(['id'=>$schoolId]);
-            if (!$stmt->fetch()) throw new RuntimeException('Trường không hợp lệ.');
-            $stmt=$con->prepare("SELECT SoLuong FROM ChiTieuTuyenSinh WHERE MaTruong=:id AND LoaiDien='Thuong' AND TrangThai='HieuLuc' ORDER BY NamHoc DESC LIMIT 1");
-            $stmt->execute(['id'=>$schoolId]); $quota=$stmt->fetchColumn();
-            if ($quota === false) throw new RuntimeException('Chưa có chỉ tiêu.');
-            $stmt=$con->prepare("SELECT COUNT(DISTINCT kq.MaThiSinh) FROM KetQuaXetTuyen kq LEFT JOIN XacNhanNhapHoc xn ON kq.MaKetQuaXetTuyen=xn.MaKetQuaXetTuyen WHERE kq.MaTruong=:id AND kq.KetQua LIKE 'TrungTuyen%' AND (xn.TrangThaiXacNhan IS NULL OR xn.TrangThaiXacNhan!='KhongNhapHoc')");
-            $stmt->execute(['id'=>$schoolId]);
-            if ($stmt->fetchColumn() >= $quota) throw new RuntimeException('Trường đã đủ chỉ tiêu.');
-            $stmt=$con->prepare("SELECT * FROM KetQuaXetTuyen WHERE MaThiSinh=:id FOR UPDATE");
-            $stmt->execute(['id'=>$candidateId]); $old=$stmt->fetch();
-            $stmt=$con->prepare("SELECT COUNT(*) FROM XacNhanNhapHoc WHERE MaThiSinh=:id AND TrangThaiXacNhan='KhongNhapHoc'");$stmt->execute(['id'=>$candidateId]);$cancelled=$stmt->fetchColumn()>0;
-            if (!$old || ($old['KetQua'] !== 'KhongTrungTuyen' && !$cancelled)) throw new RuntimeException('Chỉ nhận thí sinh chưa trúng tuyển hoặc đã hủy nhập học.');
-            $stmt=$con->prepare("UPDATE KetQuaXetTuyen SET MaTruong=:school,MaNguyenVong=NULL,KetQua='TrungTuyenBoSung',DotXetTuyen='BoSung',TrangThaiDuyet='ChoDuyet',TrangThaiCongBo='ChuaCongBo',NgayCongBo=NULL WHERE MaKetQuaXetTuyen=:id");
-            $stmt->execute(['school'=>$schoolId,'id'=>$old['MaKetQuaXetTuyen']]);
-            $stmt=$con->prepare("UPDATE XacNhanNhapHoc SET TrangThaiXacNhan='ChuaXacNhan' WHERE MaThiSinh=:id");$stmt->execute(['id'=>$candidateId]);
-            $log = new MNhatKy();
-            $log->log('XetTuyenBoSung',$actor,'KetQuaXetTuyen',$old['MaKetQuaXetTuyen'],$old,['MaTruong'=>$schoolId,'KetQua'=>'TrungTuyenBoSung'],'Tiếp nhận trong chỉ tiêu còn trống');
-            if ($ownTransaction) $con->commit(); return true;
+            $con->beginTransaction();
+
+            $stmt = $con->prepare("
+                SELECT MaTruong FROM TruongTHPT
+                WHERE MaTruong = :school AND TrangThaiHoatDong = 'HoatDong'
+                FOR UPDATE
+            ");
+            $stmt->execute(['school' => $schoolId]);
+            if (!$stmt->fetch()) throw new RuntimeException('Trường THPT không hợp lệ hoặc đã ngừng hoạt động.');
+
+            $stmt = $con->prepare("
+                SELECT SoLuong
+                FROM ChiTieuTuyenSinh
+                WHERE MaTruong = :school AND LoaiDien = 'Thuong' AND TrangThai = 'HieuLuc'
+                ORDER BY NamHoc DESC LIMIT 1 FOR UPDATE
+            ");
+            $stmt->execute(['school' => $schoolId]);
+            $quotaValue = $stmt->fetchColumn();
+            if ($quotaValue === false) throw new RuntimeException('Trường chưa được khai báo chỉ tiêu tuyển sinh hợp lệ.');
+            $quota = (int)$quotaValue;
+
+            $stmt = $con->query("
+                SELECT COUNT(*) FROM KetQuaXetTuyen
+                WHERE DotXetTuyen = 'ChinhThuc'
+            ");
+            $mainTotal = (int)$stmt->fetchColumn();
+            $stmt = $con->query("
+                SELECT COUNT(*) FROM KetQuaXetTuyen
+                WHERE DotXetTuyen = 'ChinhThuc' AND TrangThaiCongBo <> 'DaCongBo'
+            ");
+            $mainUnpublished = (int)$stmt->fetchColumn();
+            if ($mainTotal === 0 || $mainUnpublished > 0) {
+                throw new RuntimeException('Chưa hoàn thành hoặc chưa công bố đầy đủ kết quả xét tuyển chính thức.');
+            }
+
+            // Không chạy chồng nhiều đợt khi danh sách bổ sung trước đó còn chờ duyệt/công bố/xác nhận.
+            $stmt = $con->prepare("
+                SELECT COUNT(*)
+                FROM KetQuaXetTuyen kq
+                LEFT JOIN XacNhanNhapHoc xn ON xn.MaKetQuaXetTuyen = kq.MaKetQuaXetTuyen
+                WHERE kq.MaTruong = :school
+                  AND kq.DotXetTuyen = 'BoSung'
+                  AND (
+                      kq.TrangThaiCongBo <> 'DaCongBo'
+                      OR xn.MaXacNhan IS NULL
+                  )
+            ");
+            $stmt->execute(['school' => $schoolId]);
+            if ((int)$stmt->fetchColumn() > 0) {
+                throw new RuntimeException('Danh sách xét tuyển bổ sung trước đó vẫn đang chờ công bố hoặc thí sinh xác nhận nhập học.');
+            }
+
+            $stmt = $con->prepare("
+                SELECT COUNT(DISTINCT kq.MaThiSinh)
+                FROM KetQuaXetTuyen kq
+                JOIN XacNhanNhapHoc xn ON xn.MaKetQuaXetTuyen = kq.MaKetQuaXetTuyen
+                WHERE kq.MaTruong = :school
+                  AND kq.KetQua LIKE 'TrungTuyen%'
+                  AND xn.TrangThaiXacNhan = 'DaNhapHoc'
+            ");
+            $stmt->execute(['school' => $schoolId]);
+            $confirmed = (int)$stmt->fetchColumn();
+            $vacancies = max(0, $quota - $confirmed);
+            if ($vacancies <= 0) throw new RuntimeException('Trường đã đủ chỉ tiêu, không còn chỉ tiêu xét tuyển bổ sung.');
+
+            $overview = $this->getSupplementaryOverview($schoolId);
+            $candidates = $overview['candidates'];
+            if (!$candidates) throw new RuntimeException('Không có thí sinh đủ điều kiện và có nguyện vọng hợp lệ vào trường này.');
+
+            $selected = 0;
+            foreach ($candidates as $candidate) {
+                if ($selected >= $vacancies) break;
+
+                // Khóa từng thí sinh để tránh được xét đồng thời vào hai trường.
+                $stmt = $con->prepare("SELECT MaThiSinh FROM ThiSinh WHERE MaThiSinh = :id FOR UPDATE");
+                $stmt->execute(['id' => $candidate['MaThiSinh']]);
+                if (!$stmt->fetch()) continue;
+
+                $stmt = $con->prepare("SELECT TrangThaiXacNhan FROM XacNhanNhapHoc WHERE MaThiSinh = :id FOR UPDATE");
+                $stmt->execute(['id' => $candidate['MaThiSinh']]);
+                $confirmationStatus = $stmt->fetchColumn();
+                if ($confirmationStatus === 'DaNhapHoc') continue;
+                if ($confirmationStatus !== false && $confirmationStatus !== 'KhongNhapHoc') continue;
+
+                $stmt = $con->prepare("
+                    UPDATE KetQuaXetTuyen
+                    SET MaTruong = :school,
+                        MaNguyenVong = :wish,
+                        KetQua = 'TrungTuyenBoSung',
+                        TrangThaiDuyet = 'ChoDuyet',
+                        TrangThaiCongBo = 'ChuaCongBo',
+                        NgayCongBo = NULL,
+                        DotXetTuyen = 'BoSung'
+                    WHERE MaKetQuaXetTuyen = :result
+                      AND MaThiSinh = :candidate
+                      AND DotXetTuyen = 'ChinhThuc'
+                      AND TrangThaiCongBo = 'DaCongBo'
+                ");
+                $stmt->execute([
+                    'school' => $schoolId,
+                    'wish' => $candidate['MaNguyenVongPhuHop'],
+                    'result' => $candidate['MaKetQuaXetTuyen'],
+                    'candidate' => $candidate['MaThiSinh']
+                ]);
+                if ($stmt->rowCount() !== 1) continue;
+
+                // Lựa chọn không nhập học ở đợt chính thức được thay bằng kết quả bổ sung mới.
+                if ($confirmationStatus === 'KhongNhapHoc') {
+                    $stmt = $con->prepare("DELETE FROM XacNhanNhapHoc WHERE MaThiSinh = :id AND TrangThaiXacNhan = 'KhongNhapHoc'");
+                    $stmt->execute(['id' => $candidate['MaThiSinh']]);
+                }
+
+                $log = new MNhatKy();
+                $log->log(
+                    'XetTuyenBoSung',
+                    $actor,
+                    'KetQuaXetTuyen',
+                    $candidate['MaKetQuaXetTuyen'],
+                    ['MaTruongCu' => $candidate['MaTruongCu'], 'KetQuaCu' => 'KetQuaChinhThuc'],
+                    [
+                        'MaTruong' => $schoolId,
+                        'KetQua' => 'TrungTuyenBoSung',
+                        'DiemXetTuyen' => $candidate['DiemXetTuyen'],
+                        'ThuTuNguyenVong' => $candidate['ThuTuNguyenVongPhuHop']
+                    ],
+                    'Xét tuyển bổ sung theo chỉ tiêu còn thiếu và điểm xét tuyển'
+                );
+                $selected++;
+            }
+
+            if ($selected === 0) throw new RuntimeException('Không có thí sinh nào được ghi nhận trong lần xét tuyển này.');
+
+            $con->commit();
+            return [
+                'success' => true,
+                'selectedCount' => $selected,
+                'vacanciesBefore' => $vacancies,
+                'message' => 'Đã xác định ' . $selected . ' thí sinh trúng tuyển bổ sung. Kết quả đang chờ Sở GD&ĐT duyệt và công bố.'
+            ];
         } catch (Exception $e) {
-            if (!empty($ownTransaction) && $con->inTransaction()) $con->rollBack();
-            return false;
+            if ($con->inTransaction()) $con->rollBack();
+            return ['success' => false, 'message' => $e->getMessage()];
         }
     }
+
 }

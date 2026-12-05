@@ -3,9 +3,79 @@ require_once("Model/connect.php");
 require_once("Model/mNhatKy.php");
 require_once("Model/mQuyen.php");
 class MYeuCauHoSo {
-    public function fields() {
-        return ['HoTen'=>'Họ tên','NgaySinh'=>'Ngày sinh','GioiTinh'=>'Giới tính','CCCD'=>'CCCD','DiaChi'=>'Địa chỉ','Email'=>'Email','Sdt'=>'Số điện thoại'];
+    private $lastError = '';
+
+    public function getLastError() {
+        return $this->lastError;
     }
+
+    public function fields() {
+        // Chỉ cho phép đề nghị sửa thông tin cá nhân; không cho sửa mã thí sinh,
+        // số báo danh, trường học, điểm số hoặc trạng thái hồ sơ.
+        return [
+            'HoTen' => 'Họ và tên',
+            'NgaySinh' => 'Ngày sinh',
+            'GioiTinh' => 'Giới tính',
+            'CCCD' => 'CCCD',
+            'DiaChi' => 'Địa chỉ',
+            'Email' => 'Email',
+            'Sdt' => 'Số điện thoại'
+        ];
+    }
+
+    private function valid($field, $value) {
+        if (!is_string($field) || !is_string($value) || !array_key_exists($field, $this->fields())) {
+            $this->lastError = 'Thông tin được chọn không nằm trong phạm vi cho phép chỉnh sửa.';
+            return false;
+        }
+
+        $value = trim($value);
+        if ($value === '') {
+            $this->lastError = 'Vui lòng nhập giá trị mới.';
+            return false;
+        }
+
+        $length = function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value);
+        $limits = [
+            'HoTen' => 150, 'NgaySinh' => 10, 'GioiTinh' => 3,
+            'CCCD' => 12, 'DiaChi' => 255, 'Email' => 150, 'Sdt' => 10
+        ];
+        if ($length > $limits[$field]) {
+            $this->lastError = 'Giá trị nhập quá dài.';
+            return false;
+        }
+
+        if ($field === 'HoTen' && !preg_match("/^[\\p{L}\\p{M}\\s.'’-]+$/u", $value)) {
+            $this->lastError = 'Họ tên chỉ được chứa chữ cái và khoảng trắng.';
+            return false;
+        }
+        if ($field === 'NgaySinh') {
+            $date = DateTime::createFromFormat('!Y-m-d', $value);
+            if (!$date || $date->format('Y-m-d') !== $value || $value >= date('Y-m-d')) {
+                $this->lastError = 'Ngày sinh không hợp lệ hoặc nằm trong tương lai.';
+                return false;
+            }
+        }
+        if ($field === 'GioiTinh' && !in_array($value, ['Nam', 'Nu'], true)) {
+            $this->lastError = 'Vui lòng chọn giới tính Nam hoặc Nữ.';
+            return false;
+        }
+        if ($field === 'CCCD' && !preg_match('/^\\d{12}$/', $value)) {
+            $this->lastError = 'CCCD phải gồm đúng 12 chữ số.';
+            return false;
+        }
+        if ($field === 'Sdt' && !preg_match('/^0\\d{9}$/', $value)) {
+            $this->lastError = 'Số điện thoại phải gồm 10 chữ số và bắt đầu bằng số 0.';
+            return false;
+        }
+        if ($field === 'Email' && filter_var($value, FILTER_VALIDATE_EMAIL) === false) {
+            $this->lastError = 'Địa chỉ email không đúng định dạng.';
+            return false;
+        }
+
+        return true;
+    }
+
     public function all($studentId = null, $unit = null) {
         $p=new Connect();$con=$p->connect();if (!$con) return [];
         $sql='SELECT yc.*,hs.MaThiSinh,hs.MaTruongTHCS,hs.SoBaoDanh,ts.HoTen FROM YeuCauChinhSuaHoSo yc JOIN HoSoThiSinh hs ON yc.MaHoSo=hs.MaHoSo JOIN ThiSinh ts ON hs.MaThiSinh=ts.MaThiSinh WHERE 1=1';$params=[];
@@ -13,31 +83,89 @@ class MYeuCauHoSo {
         if ($unit!==null) {$sql.=' AND hs.MaTruongTHCS=:unit';$params['unit']=$unit;}
         $sql.=' ORDER BY yc.NgayTao DESC';$stmt=$con->prepare($sql);$stmt->execute($params);return $stmt->fetchAll();
     }
-    private function valid($field,$value) {
-        if (!isset($this->fields()[$field]) || trim($value)==='') return false;
-        $limits=['HoTen'=>150,'CCCD'=>12,'DiaChi'=>255,'Email'=>150,'Sdt'=>20,'GioiTinh'=>3,'NgaySinh'=>10];
-        if (mb_strlen($value)>$limits[$field]) return false;
-        if ($field==='NgaySinh') {$d=DateTime::createFromFormat('!Y-m-d',$value);return $d && $d->format('Y-m-d')===$value && $value<date('Y-m-d');}
-        if ($field==='GioiTinh') return in_array($value,['Nam','Nu'],true);
-        if ($field==='CCCD') return preg_match('/^\d{12}$/',$value)===1;
-        if ($field==='Sdt') return preg_match('/^0\d{9}$/',$value)===1;
-        if ($field==='Email') return filter_var($value,FILTER_VALIDATE_EMAIL)!==false;
-        return true;
-    }
-    public function send($studentId,$field,$value,$reason,$actor) {
-        if (!is_string($field)||!is_string($value)||!is_string($reason)||!$this->valid($field,$value)||trim($reason)===''||mb_strlen($reason)>1000) return false;
-        $p=new Connect();$con=$p->connect();if (!$con) return false;
-        $stmt=$con->prepare('SELECT ts.*,hs.MaHoSo FROM ThiSinh ts JOIN HoSoThiSinh hs ON ts.MaThiSinh=hs.MaThiSinh WHERE ts.MaThiSinh=:id');$stmt->execute(['id'=>$studentId]);$student=$stmt->fetch();
-        if (!$student || $student[$field]===$value) return false;
+    public function send($studentId, $field, $value, $reason, $actor) {
+        $this->lastError = '';
+        if (!is_string($studentId) || trim($studentId) === '') {
+            $this->lastError = 'Không xác định được hồ sơ thí sinh.';
+            return false;
+        }
+        if (!is_string($reason) || trim($reason) === '') {
+            $this->lastError = 'Vui lòng nhập lý do đề nghị chỉnh sửa.';
+            return false;
+        }
+        $reason = trim($reason);
+        $reasonLength = function_exists('mb_strlen') ? mb_strlen($reason, 'UTF-8') : strlen($reason);
+        if ($reasonLength > 1000) {
+            $this->lastError = 'Lý do đề nghị không được vượt quá 1.000 ký tự.';
+            return false;
+        }
+        if (!$this->valid($field, $value)) return false;
+        $value = trim($value);
+
+        $p = new Connect();
+        $con = $p->connect();
+        if (!$con) {
+            $this->lastError = 'Không thể kết nối cơ sở dữ liệu. Vui lòng thử lại.';
+            return false;
+        }
+
         try {
             $con->beginTransaction();
-            $id='YC-'.bin2hex(random_bytes(6));
-            $content=json_encode(['field'=>$field,'old'=>$student[$field],'new'=>$value,'reason'=>$reason],JSON_UNESCAPED_UNICODE);
-            $stmt=$con->prepare("INSERT INTO YeuCauChinhSuaHoSo (MaYeuCau,MaHoSo,NoiDungYeuCau,TrangThai) VALUES (:id,:profile,:content,'ChoDuyet')");$stmt->execute(['id'=>$id,'profile'=>$student['MaHoSo'],'content'=>$content]);
-            $log=new MNhatKy();$log->log('GuiYeuCauSuaHoSo',$actor,'YeuCauChinhSuaHoSo',$id,null,$content,$reason);
-            $con->commit();return true;
-        } catch (Exception $e) {if ($con->inTransaction()) $con->rollBack();return false;}
+            $stmt = $con->prepare(
+                'SELECT ts.*, hs.MaHoSo
+                 FROM ThiSinh ts
+                 INNER JOIN HoSoThiSinh hs ON ts.MaThiSinh = hs.MaThiSinh
+                 WHERE ts.MaThiSinh = :id
+                 FOR UPDATE'
+            );
+            $stmt->execute(['id' => $studentId]);
+            $student = $stmt->fetch();
+
+            if (!$student || empty($student['MaHoSo'])) {
+                throw new RuntimeException('Không tìm thấy hồ sơ thí sinh để gửi đề nghị.');
+            }
+            if (!array_key_exists($field, $student)) {
+                throw new RuntimeException('Thông tin được chọn không tồn tại trong hồ sơ.');
+            }
+            if ((string)$student[$field] === $value) {
+                throw new RuntimeException('Giá trị mới phải khác thông tin hiện tại.');
+            }
+
+            $id = 'YC-' . bin2hex(random_bytes(6));
+            $content = json_encode([
+                'field' => $field,
+                'old' => (string)$student[$field],
+                'new' => $value,
+                'reason' => $reason
+            ], JSON_UNESCAPED_UNICODE);
+
+            $stmt = $con->prepare(
+                "INSERT INTO YeuCauChinhSuaHoSo
+                    (MaYeuCau, MaHoSo, NoiDungYeuCau, TrangThai)
+                 VALUES (:id, :profile, :content, 'ChoDuyet')"
+            );
+            $stmt->execute([
+                'id' => $id,
+                'profile' => $student['MaHoSo'],
+                'content' => $content
+            ]);
+
+            // Chỉ ghi nhận đề nghị; KHÔNG cập nhật bảng ThiSinh ở bước gửi.
+            $con->commit();
+
+            $log = new MNhatKy();
+            $log->log('GuiYeuCauSuaHoSo', $actor, 'YeuCauChinhSuaHoSo', $id, null, $content, $reason);
+            return true;
+        } catch (Throwable $e) {
+            if ($con->inTransaction()) $con->rollBack();
+            $this->lastError = $e instanceof RuntimeException
+                ? $e->getMessage()
+                : 'Không thể ghi nhận đề nghị chỉnh sửa. Vui lòng thử lại.';
+            error_log('MYeuCauHoSo::send - ' . $e->getMessage());
+            return false;
+        }
     }
+
     public function decide($id,$decision,$user) {
         if (!in_array($decision,['DaDuyet','TuChoi'],true)) return false;
         $p=new Connect();$con=$p->connect();if (!$con) return false;

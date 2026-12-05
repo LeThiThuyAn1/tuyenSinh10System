@@ -12,13 +12,14 @@
             </p>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
-            <a href="index.php?controller=thisinh&action=profileRequests" class="btn btn-outline" style="background:#ffffff;color:#312e81;"><span class="ui-icon icon-edit" aria-hidden="true"></span> Yêu cầu chỉnh sửa hồ sơ</a>
+            <a href="index.php?controller=thisinh&action=profile" class="btn btn-outline" style="background:#ffffff;color:#312e81;"><span class="ui-icon icon-edit" aria-hidden="true"></span> Xem hồ sơ thí sinh</a>
             <a href="index.php?controller=thisinh&action=preferences" class="btn btn-warning" style="font-weight: 700;">
                 <span class="ui-icon icon-target" aria-hidden="true"></span> Điều Chỉnh Nguyện Vọng
             </a>
         </div>
     </div>
 </div>
+
 
 <div class="grid-stats">
     <div class="stat-card">
@@ -60,7 +61,7 @@
         <h3 class="card-title"><span class="ui-icon icon-target" aria-hidden="true"></span> Nguyện Vọng Dự Thi Đã Đăng Ký</h3>
         <a href="index.php?controller=thisinh&action=preferences" class="btn btn-outline btn-sm">Chỉnh sửa</a>
     </div>
-    <div class="table-responsive">
+    <div class="table-  responsive">
         <table class="table">
             <thead>
                 <tr>
