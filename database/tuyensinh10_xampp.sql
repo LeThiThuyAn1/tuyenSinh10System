@@ -395,7 +395,7 @@ INSERT INTO `KyTuyenSinh` (`MaKy`, `TenKy`, `NamTuyenSinh`, `TrangThai`) VALUES
 
 INSERT INTO `DotTuyenSinh` (`MaDot`, `TenDot`, `LoaiDot`, `NgayBatDau`, `NgayKetThuc`, `TrangThai`, `MaKy`) VALUES
 ('DOT-01', 'Đợt 1: Tuyển sinh chính thức', 'Dot1_ChinhThuc', '2026-06-01', '2026-07-15', 'DangMo', 'KY-2026'),
-('DOT-02', 'Đợt 2: Xét tuyển bổ sung', 'Dot2_BoSung', '2026-07-20', '2026-08-05', 'ChuaMo', 'KY-2026');
+('DOT-02', 'Đợt 2: Xét tuyển bổ sung', 'Dot2_BoSung', DATE_SUB(CURDATE(), INTERVAL 1 DAY), DATE_ADD(CURDATE(), INTERVAL 30 DAY), 'DangMo', 'KY-2026');
 
 -- 2. Đơn vị cơ sở (Sở GD&ĐT, THPT, THCS)
 INSERT INTO `DonVi` (`MaDonVi`, `TenDonVi`, `LoaiDonVi`, `DiaChi`, `KhuVuc`, `SDT`, `Email`, `TrangThai`) VALUES
@@ -2057,5 +2057,5 @@ SELECT 'HAN-NV','Thời hạn đăng ký nguyện vọng','Dot1_ChinhThuc','2026
 INSERT INTO DotTuyenSinh (MaDot,TenDot,LoaiDot,NgayBatDau,NgayKetThuc,TrangThai,MaKy)
 SELECT 'HAN-PHUCKHAO','Thời hạn nhận đơn phúc khảo','Dot1_ChinhThuc','2026-01-01','2026-12-31','ChuaMo','KY-2026' WHERE NOT EXISTS (SELECT 1 FROM DotTuyenSinh WHERE MaDot='HAN-PHUCKHAO');
 INSERT INTO DotTuyenSinh (MaDot,TenDot,LoaiDot,NgayBatDau,NgayKetThuc,TrangThai,MaKy)
-SELECT 'HAN-NHAPHOC','Thời hạn xác nhận nhập học chính thức','Dot1_ChinhThuc','2026-01-01','2026-12-31','ChuaMo','KY-2026' WHERE NOT EXISTS (SELECT 1 FROM DotTuyenSinh WHERE MaDot='HAN-NHAPHOC');
+SELECT 'HAN-NHAPHOC','Thời hạn xác nhận nhập học chính thức','Dot1_ChinhThuc',DATE_SUB(CURDATE(), INTERVAL 60 DAY),DATE_SUB(CURDATE(), INTERVAL 1 DAY),'DaDong','KY-2026' WHERE NOT EXISTS (SELECT 1 FROM DotTuyenSinh WHERE MaDot='HAN-NHAPHOC');
 COMMIT;
