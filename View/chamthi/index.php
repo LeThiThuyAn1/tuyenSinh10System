@@ -111,9 +111,6 @@
         </div>
         <form action="index.php?controller=chamthi&action=saveScore" method="POST">
             <input type="hidden" name="exam_id" id="inputExamId">
-            <input type="hidden" name="back_q" value="<?= htmlspecialchars($_GET['phach_q'] ?? '') ?>">
-            <input type="hidden" name="back_page" value="<?= (int)($_GET['page'] ?? 1) ?>">
-            <input type="hidden" name="back_bag" value="<?= htmlspecialchars($_GET['bag_id'] ?? '') ?>">
             
             <div class="form-row">
                 <div class="form-group">

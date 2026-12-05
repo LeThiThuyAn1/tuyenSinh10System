@@ -71,15 +71,7 @@ class CChamThi extends CBase {
                 $this->setFlash('danger', 'Không lưu được: môn đã khóa, điểm không hợp lệ hoặc thiếu lý do.');
             }
         }
-        // Quay lại đúng trang / bộ lọc đang xem
-        $params = [];
-        if (($_POST['back_q'] ?? '') !== '') $params['phach_q'] = $_POST['back_q'];
-        if ((int)($_POST['back_page'] ?? 1) > 1) $params['page'] = (int)$_POST['back_page'];
-        if (($_POST['back_bag'] ?? '') !== '') {
-            $params['bag_id'] = $_POST['back_bag'];
-            $this->redirect('chamthi', 'scores', $params);
-        }
-        $this->redirect('chamthi', 'index', $params);
+        $this->redirect('chamthi', 'index');
     }
 
     public function publishSubject() {
