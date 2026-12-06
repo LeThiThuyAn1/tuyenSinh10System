@@ -45,14 +45,14 @@ $controllers = [
     'candidateimport' => ['index', 'upload', 'downloadTemplate'],
     'pages' => ['home', 'error'],
     'auth' => ['login', 'processLogin', 'logout', 'quickLogin', 'changePassword', 'updatePassword'],
-    'admin' => ['index', 'users', 'createUser', 'editUser', 'deleteUser', 'disableUser', 'enableUser', 'assignRole', 'resetPassword', 'setAccountStatus', 'importUsers', 'downloadUserTemplate', 'schools', 'createSchool', 'editSchool', 'deleteSchool', 'activateSchool', 'importSchools', 'downloadSchoolTemplate', 'quotas', 'createQuota', 'updateQuota', 'logs'],
+    'admin' => ['index', 'users', 'createUser', 'editUser', 'deleteUser', 'disableUser', 'enableUser', 'assignRole', 'resetPassword', 'setAccountStatus', 'importUsers', 'downloadUserTemplate', 'schools', 'createSchool', 'editSchool', 'deactivateSchool', 'deleteSchool', 'activateSchool', 'importSchools', 'downloadSchoolTemplate', 'quotas', 'createQuota', 'updateQuota', 'logs'],
     'sogddt' => ['index', 'councils', 'updatePeriod', 'createSite', 'createCouncil', 'createRoom', 'assignGrading', 'cancelGrading', 'addCouncilMember', 'removeCouncilMember', 'finalizeCouncil', 'phach', 'assignPhach', 'printPhach', 'admission', 'runAdmission', 'approveAdmission', 'publish', 'statistics', 'exportScoreReport'],
     'thcs' => ['index', 'importCandidates', 'downloadCandidateTemplate', 'decideProfileRequest', 'createCandidate', 'editCandidate', 'deleteCandidate'],
     'thpt' => ['index', 'importCandidates', 'downloadCandidateTemplate', 'results', 'supplementary', 'runSupplementary'],
     'coithi' => ['index', 'createSchedule', 'assign', 'deleteAssign'],
     'chamthi' => ['index', 'scores', 'saveScore', 'lockSubject', 'publishSubject'],
     'phuckhao' => ['index', 'updateAppeal'],
-    'thisinh' => ['index', 'profile', 'profileRequests', 'requestProfileChange', 'preferences', 'savePreferences', 'scores', 'admission', 'appeal', 'sendAppeal', 'confirmEnrollment']
+    'thisinh' => ['index', 'profile', 'profileRequests', 'requestProfileChange', 'preferences', 'savePreferences', 'scores', 'admission', 'appeal', 'appealHistory', 'sendAppeal', 'confirmEnrollment']
 ];
 
 // Kiểm tra xem controller và action có hợp lệ trong danh sách không
@@ -62,7 +62,7 @@ if (!is_string($controller) || !is_string($action) || !array_key_exists($control
 }
 
 // Request chỉ đọc dùng GET; thay đổi dữ liệu phải gửi POST với token biểu mẫu.
-$readActions=['index','home','error','login','users','schools','quotas','logs','councils','phach','printPhach','admission','statistics','exportScoreReport','results','supplementary','scores','profile','profileRequests','preferences','appeal','downloadUserTemplate','downloadSchoolTemplate','downloadCandidateTemplate','downloadTemplate','changePassword'];
+$readActions=['index','home','error','login','users','schools','quotas','logs','councils','phach','printPhach','admission','statistics','exportScoreReport','results','supplementary','scores','profile','profileRequests','preferences','appeal','appealHistory','downloadUserTemplate','downloadSchoolTemplate','downloadCandidateTemplate','downloadTemplate','changePassword'];
 if (!in_array($action,$readActions,true)) {
     if (($_SERVER['REQUEST_METHOD']??'GET')!=='POST') {http_response_code(405);header('Allow: POST');echo 'Vui lòng gửi biểu mẫu để thực hiện thao tác.';exit;}
     $token=$_POST['csrf_token']??'';

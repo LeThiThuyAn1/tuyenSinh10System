@@ -378,6 +378,24 @@ class CAdmin extends CBase {
         $this->setFlash($ok?'success':'danger',$message);$this->redirect('admin','schools');
     }
 
+    public function deactivateSchool() {
+        $pDonVi = new MDonVi();
+        $user = $this->requireAuth(['Admin']);
+        $id = trim((string)($_POST['id'] ?? ''));
+        $old = $id !== '' ? $pDonVi->find($id) : null;
+        $ok = $old && $pDonVi->deactivate($id);
+        if ($ok) {
+            (new MNhatKy())->log('NgungHoatDongDonVi', $user['MaTaiKhoan'], 'DonVi', $id,
+                ['TrangThai' => $old['TrangThai'] ?? '', 'TrangThaiHoatDong' => $old['TrangThaiHoatDong'] ?? ''],
+                ['TrangThai' => 'NgungHoatDong', 'TrangThaiHoatDong' => $old['LoaiDonVi'] === 'THPT' ? 'NgungHoatDong' : null],
+                'Ngừng hoạt động đơn vị/trường học');
+            $this->setFlash('warning', 'Đơn vị đã chuyển sang trạng thái Ngừng hoạt động. Có thể kích hoạt lại bất cứ lúc nào.');
+        } else {
+            $this->setFlash('danger', 'Không ngừng hoạt động được đơn vị. Hãy tải lại danh sách và kiểm tra dữ liệu.');
+        }
+        $this->redirect('admin', 'schools');
+    }
+
     public function deleteSchool() {
         $pDonVi = new MDonVi();
         $user = $this->requireAuth(['Admin']);

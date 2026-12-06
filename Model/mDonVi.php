@@ -192,6 +192,31 @@ class MDonVi {
         ]);
     }
 
+    public function deactivate($id) {
+        $p = new Connect();
+        $con = $p->connect();
+        if (!$con) return false;
+        try {
+            $con->beginTransaction();
+            $stmt = $con->prepare('SELECT MaDonVi, LoaiDonVi FROM DonVi WHERE MaDonVi=:id FOR UPDATE');
+            $stmt->execute(['id' => $id]);
+            $unit = $stmt->fetch();
+            if (!$unit) throw new RuntimeException('Không tìm thấy đơn vị.');
+
+            $stmt = $con->prepare("UPDATE DonVi SET TrangThai='NgungHoatDong' WHERE MaDonVi=:id");
+            $stmt->execute(['id' => $id]);
+            if ($unit['LoaiDonVi'] === 'THPT') {
+                $stmt = $con->prepare("UPDATE TruongTHPT SET TrangThaiHoatDong='NgungHoatDong' WHERE MaTruong=:id");
+                $stmt->execute(['id' => $id]);
+            }
+            $con->commit();
+            return true;
+        } catch (Exception $e) {
+            if ($con->inTransaction()) $con->rollBack();
+            return false;
+        }
+    }
+
     public function deleteSafely($id) {
         $p = new Connect();
         $con = $p->connect();

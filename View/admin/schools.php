@@ -85,9 +85,13 @@
                         <button class="btn btn-outline btn-sm" type="button" data-school='<?= htmlspecialchars(json_encode($s, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>' onclick="openSchoolDetails(this)">Chi tiết</button>
                         <button class="btn btn-outline btn-sm" type="button" data-school='<?= htmlspecialchars(json_encode($s, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>' onclick="openEditSchool(this)">Chỉnh sửa</button>
                         <?php if ($isActive): ?>
-                        <form method="post" action="index.php?controller=admin&amp;action=deleteSchool" style="display:inline" onsubmit="return confirm('Nếu đơn vị đang được dùng, hệ thống sẽ chuyển sang Ngừng hoạt động để bảo toàn dữ liệu. Bạn có muốn tiếp tục?')">
+                        <form method="post" action="index.php?controller=admin&amp;action=deactivateSchool" style="display:inline" onsubmit="return confirm('Chuyển đơn vị này sang trạng thái Ngừng hoạt động? Bạn có thể kích hoạt lại sau.')">
                             <input type="hidden" name="id" value="<?= htmlspecialchars($s['MaDonVi'], ENT_QUOTES, 'UTF-8') ?>">
-                            <button class="btn btn-danger btn-sm" type="submit">Xóa / Ngừng hoạt động</button>
+                            <button class="btn btn-warning btn-sm" type="submit">Ngừng hoạt động</button>
+                        </form>
+                        <form method="post" action="index.php?controller=admin&amp;action=deleteSchool" style="display:inline" onsubmit="return confirm('Xóa vật lý đơn vị này nếu chưa có dữ liệu liên quan? Nếu đang được sử dụng, hệ thống sẽ giữ lại và chuyển sang Ngừng hoạt động. Bạn có muốn tiếp tục?')">
+                            <input type="hidden" name="id" value="<?= htmlspecialchars($s['MaDonVi'], ENT_QUOTES, 'UTF-8') ?>">
+                            <button class="btn btn-danger btn-sm" type="submit">Xóa</button>
                         </form>
                         <?php else: ?>
                         <form method="post" action="index.php?controller=admin&amp;action=activateSchool" style="display:inline">

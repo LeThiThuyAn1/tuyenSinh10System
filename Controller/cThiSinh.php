@@ -156,6 +156,18 @@ class CThiSinh extends CBase {
         ]);
     }
 
+    public function appealHistory() {
+        $pPhucKhao = new MPhucKhao();
+        $student = $this->getStudent();
+        $appeals = $student ? $pPhucKhao->getByCandidateId($student['MaThiSinh']) : [];
+
+        $this->render('appeal_history', [
+            'title' => 'Xem Lại Đơn Đăng Ký Phúc Khảo',
+            'student' => $student,
+            'appeals' => $appeals
+        ]);
+    }
+
     public function sendAppeal() {
         $pPhucKhao = new MPhucKhao();
         $student = $this->getStudent();
