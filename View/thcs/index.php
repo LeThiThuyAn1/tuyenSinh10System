@@ -1,29 +1,39 @@
+<style>
+.thcs-search { display:flex; gap:8px; align-items:center; margin-bottom:16px; }
+.thcs-search .form-control { flex:1; min-width:0; }
+.thcs-search .btn { flex-shrink:0; white-space:nowrap; }
+.thcs-card-header { flex-wrap:wrap; gap:12px; }
+.thcs-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+.thcs-actions > .btn { margin-bottom:0 !important; }
+</style>
+<form class="thcs-search" method="get" action="index.php"><input type="hidden" name="controller" value="thcs"><input class="form-control" name="q" value="<?= htmlspecialchars($_GET['q']??'') ?>" placeholder="Tìm họ tên, SBD hoặc CCCD"><button class="btn btn-outline" type="submit">Tìm hồ sơ</button></form>
+<div class="card">
+    <div class="card-header thcs-card-header">
+        <h3 class="card-title"><span class="ui-icon icon-book" aria-hidden="true"></span> Danh sách hồ sơ thí sinh</h3>
+        <div class="thcs-actions">
 <?php $excelKind="wishes"; require("View/shared/excel_list.php"); ?>
 <?php
 $importController = 'thcs';
 require("View/shared/import_candidates.php");
 ?>
-<form method="get" action="index.php"><input type="hidden" name="controller" value="thcs"><input class="form-control" name="q" value="<?= htmlspecialchars($_GET['q']??'') ?>" placeholder="Tìm họ tên, SBD hoặc CCCD"><button class="btn btn-outline" type="submit">Tìm hồ sơ</button></form>
-<div class="card">
-    <div class="card-header">
-        <h3 class="card-title"><span class="ui-icon icon-book" aria-hidden="true"></span> Danh Sách Hồ Sơ Thí Sinh Lớp 9 THCS</h3>
-        <button class="btn btn-primary btn-sm" onclick="openModal('modalAddCandidate')">+ Thêm Hồ Sơ Thí Sinh Mới</button>
+            <button class="btn btn-primary btn-sm" onclick="openModal('modalAddCandidate')">+ Thêm hồ sơ</button>
+        </div>
     </div>
     <div class="table-responsive">
         <table class="table">
             <thead>
                 <tr>
                     <th>SBD</th>
-                    <th>Họ và Tên</th>
+                    <th>Họ và tên</th>
                     <th>Lớp</th>
                     <th>CCCD</th>
-                    <th>Ngày Sinh</th>
-                    <th>Giới Tính</th>
+                    <th>Ngày sinh</th>
+                    <th>Giới tính</th>
                     <th>Trường THCS</th>
                     <th>Điểm UT</th>
-                    <th>ĐTB Lớp 9</th>
-                    <th>Trạng Thái</th>
-                    <th>Thao Tác</th>
+                    <th>ĐTB lớp 9</th>
+                    <th>Trạng thái</th>
+                    <th>Thao tác</th>
                 </tr>
             </thead>
             <tbody>
@@ -34,11 +44,11 @@ require("View/shared/import_candidates.php");
                     <td><span class="badge badge-info"><?= htmlspecialchars($c['LopHoc'] ?? '') ?></span></td>
                     <td><?= htmlspecialchars($c['CCCD']) ?></td>
                     <td><?= htmlspecialchars($c['NgaySinh']) ?></td>
-                    <td><?= htmlspecialchars($c['GioiTinh']) ?></td>
+                    <td><?= htmlspecialchars($c['GioiTinh'] === 'Nu' ? 'Nữ' : $c['GioiTinh']) ?></td>
                     <td><?= htmlspecialchars($c['TenTruongTHCS'] ?? '') ?></td>
                     <td><?= htmlspecialchars($c['DiemUuTien'] ?? '0.0') ?></td>
                     <td><strong style="color: var(--primary);"><?= htmlspecialchars($c['DiemTrungBinhLop9'] ?? '0.0') ?></strong></td>
-                    <td><span class="badge badge-success"><?= htmlspecialchars($c['TrangThaiHoSo'] ?? 'DaDuyet') ?></span></td>
+                    <td><span class="badge badge-success"><?= htmlspecialchars(($c['TrangThaiHoSo'] ?? 'DaDuyet') === 'DaDuyet' ? 'Đã duyệt' : $c['TrangThaiHoSo']) ?></span></td>
                     <td>
                         <a href="index.php?controller=thcs&action=deleteCandidate&id=<?= $c['MaThiSinh'] ?>" 
                            class="btn btn-danger btn-sm"
@@ -55,7 +65,7 @@ require("View/shared/import_candidates.php");
 <div id="modalAddCandidate" class="modal-overlay">
     <div class="modal-content">
         <div class="modal-header">
-            <h4>Thêm Hồ Sơ Thí Sinh Dự Thi Lớp 10</h4>
+            <h4>Thêm hồ sơ thí sinh</h4>
             <button class="modal-close" onclick="closeModal('modalAddCandidate')">&times;</button>
         </div>
         <form action="index.php?controller=thcs&action=createCandidate" method="POST">
@@ -133,7 +143,7 @@ require("View/shared/import_candidates.php");
 
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="closeModal('modalAddCandidate')">Hủy bỏ</button>
-                <button type="submit" class="btn btn-primary">Lưu Hồ Sơ Thí Sinh</button>
+                <button type="submit" class="btn btn-primary">Lưu hồ sơ thí sinh</button>
             </div>
         </form>
     </div>

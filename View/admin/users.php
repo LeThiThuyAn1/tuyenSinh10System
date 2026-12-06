@@ -1,9 +1,25 @@
+<?php if (($_GET['section'] ?? '') === 'accounts'): ?>
+<div class="card"><div class="card-header"><h3 class="card-title">Quản lý tài khoản</h3></div>
+
+<?php if (!empty($_SESSION['new_password_once'])): ?><p class="alert alert-success" style="position:static;">Mật khẩu mới: <strong><?= htmlspecialchars($_SESSION['new_password_once']) ?></strong></p><?php unset($_SESSION['new_password_once']); endif; ?>
+<form method="get" action="index.php" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0;"><input type="hidden" name="controller" value="admin"><input type="hidden" name="action" value="users"><input type="hidden" name="section" value="accounts"><input class="form-control" style="max-width:340px;" name="account_q" value="<?= htmlspecialchars($_GET['account_q']??'') ?>" placeholder="Tìm tên đăng nhập"><button class="btn btn-outline" type="submit">Tìm tài khoản</button></form>
+<div class="table-responsive"><table class="table"><thead><tr><th>Tên đăng nhập</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+<?php foreach ($accounts['rows'] as $account): ?><tr><td><?= htmlspecialchars($account['TenDangNhap']) ?></td><td><?= htmlspecialchars($roleOptions[$account['VaiTro']] ?? ['ThiSinh'=>'Thí sinh'][$account['VaiTro']] ?? $account['VaiTro']) ?></td><td><span class="badge <?= $account['TrangThai']==='KichHoat'?'badge-success':'badge-danger' ?>"><?= htmlspecialchars(['KichHoat'=>'Đang hoạt động','BiKhoa'=>'Đã khóa'][$account['TrangThai']] ?? $account['TrangThai']) ?></span></td><td><div style="display:flex;gap:8px;flex-wrap:wrap;"><form method="post" action="index.php?controller=admin&action=resetPassword" onsubmit="return confirm('Đặt lại mật khẩu tài khoản này?')"><input type="hidden" name="account_id" value="<?= htmlspecialchars($account['MaTaiKhoan']) ?>"><button class="btn btn-outline btn-sm" type="submit">Đặt lại mật khẩu</button></form>
+<?php if($account['MaTaiKhoan']!==$_SESSION['user']['MaTaiKhoan']): ?><form method="post" action="index.php?controller=admin&action=setAccountStatus" onsubmit="return confirm('Thay đổi trạng thái tài khoản?')"><input type="hidden" name="account_id" value="<?= htmlspecialchars($account['MaTaiKhoan']) ?>"><input type="hidden" name="status" value="<?= $account['TrangThai']==='KichHoat'?'BiKhoa':'KichHoat' ?>"><button class="btn btn-outline btn-sm" type="submit"><?= $account['TrangThai']==='KichHoat'?'Khóa tài khoản':'Mở khóa' ?></button></form><?php endif; ?>
+</div></td></tr><?php endforeach; ?>
+<?php if (empty($accounts['rows'])): ?><tr><td colspan="4" style="text-align:center;">Không tìm thấy tài khoản.</td></tr><?php endif; ?>
+</tbody></table></div>
+<p>Tổng <?= (int)$accounts['total'] ?> tài khoản — Trang <?= (int)($accounts['page'] ?? 1) ?>/<?= (int)($accounts['pages'] ?? 1) ?></p>
+<?php foreach ([-1=>'Trang trước',1=>'Trang sau'] as $step=>$label): $page=($accounts['page'] ?? 1)+$step;if($page<1||$page>($accounts['pages'] ?? 1))continue; ?><a class="btn btn-outline btn-sm" href="index.php?<?= htmlspecialchars(http_build_query(['controller'=>'admin','action'=>'users','section'=>'accounts','account_q'=>$_GET['account_q']??'','account_page'=>$page])) ?>"><?= $label ?></a><?php endforeach; ?>
+</div>
+
+<?php else: ?>
 <div class="card">
     <div class="card-header">
-        <h3 class="card-title"><span class="ui-icon icon-users" aria-hidden="true"></span> Quản Lý Nhân Sự</h3>
+        <h3 class="card-title"><span class="ui-icon icon-users" aria-hidden="true"></span> Quản lý nhân sự</h3>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="btn btn-outline btn-sm" onclick="openModal('modalImportStaff')"><span class="ui-icon icon-download" aria-hidden="true"></span> Nhập Danh Sách</button>
-            <button type="button" class="btn btn-primary btn-sm" onclick="openModal('modalAddStaff')">+ Thêm Mới Nhân Sự</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openModal('modalImportStaff')"><span class="ui-icon icon-download" aria-hidden="true"></span> Nhập danh sách</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="openModal('modalAddStaff')">+ Thêm nhân sự</button>
         </div>
     </div>
 
@@ -32,8 +48,8 @@
                 <thead>
                     <tr>
                         <th>Dòng</th>
-                        <th>Họ Tên</th>
-                        <th>Tên Đăng Nhập</th>
+                        <th>Họ tên</th>
+                        <th>Tên đăng nhập</th>
                         <th>Lỗi Chi Tiết</th>
                     </tr>
                 </thead>
@@ -57,13 +73,13 @@
             <thead>
                 <tr>
                     <th>Mã CB</th>
-                    <th>Họ Tên</th>
-                    <th>Đơn Vị Công Tác</th>
-                    <th>Chức Vụ</th>
-                    <th>Vai Trò / Quyền Hạn</th>
+                    <th>Họ tên</th>
+                    <th>Đơn vị công tác</th>
+                    <th>Chức vụ</th>
+                    <th>Vai trò / Quyền hạn</th>
                     <th>Email / SĐT</th>
-                    <th>Trạng Thái</th>
-                    <th>Thao Tác</th>
+                    <th>Trạng thái nhân sự</th>
+                    <th>Thao tác</th>
                 </tr>
             </thead>
             <tbody>
@@ -89,16 +105,14 @@
                     </td>
                     <td>
                         <span class="badge badge-primary"><?= htmlspecialchars($roleLabel) ?></span>
-                        <?php if (!empty($s['QuyenTruyCap'])): ?>
-                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Quyền: <?= htmlspecialchars($s['QuyenTruyCap']) ?></div>
-                        <?php endif; ?>
+                        
                     </td>
                     <td>
                         <div><?= htmlspecialchars($s['Email'] ?? '—') ?></div>
                         <div style="font-size: 12px; color: #64748b;"><?= htmlspecialchars($s['Sdt'] ?? '—') ?></div>
                     </td>
                     <td>
-                        <?php if ($isActive): ?>
+                        <?php if ($s['TrangThai'] !== 'KhongHoatDong'): ?>
                             <span class="badge badge-success">Hoạt động</span>
                         <?php else: ?>
                             <span class="badge badge-danger">Không hoạt động</span>
@@ -142,10 +156,11 @@
 <div id="modalAddStaff" class="modal-overlay">
     <div class="modal-content">
         <div class="modal-header">
-            <h4><span class="ui-icon icon-plus" aria-hidden="true"></span> Thêm Mới Nhân Sự</h4>
+            <h4><span class="ui-icon icon-plus" aria-hidden="true"></span> Thêm nhân sự</h4>
             <button type="button" class="modal-close" onclick="closeModal('modalAddStaff')">&times;</button>
         </div>
         <form action="index.php?controller=admin&action=createUser" method="POST">
+            <p style="margin-bottom:14px;color:#64748b;">Thêm hồ sơ nhân sự và tạo tài khoản sử dụng hệ thống.</p>
             <div class="form-group">
                 <label class="form-label">Họ và tên (*)</label>
                 <input type="text" name="fullname" class="form-control" required data-validate="fullname" placeholder="Ví dụ: Nguyễn Văn An">
@@ -186,7 +201,7 @@
                 </div>
                 <div class="form-group">
                     <label class="form-label">Mật khẩu (*)</label>
-                    <input type="password" name="password" class="form-control" value="123" required data-validate="password">
+                    <input type="password" name="password" class="form-control" placeholder="Nhập mật khẩu ban đầu" autocomplete="new-password" required data-validate="password">
                 </div>
             </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
@@ -201,7 +216,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="closeModal('modalAddStaff')">Hủy bỏ</button>
-                <button type="submit" class="btn btn-primary">Xác Nhận Lưu</button>
+                <button type="submit" class="btn btn-primary">Lưu thông tin</button>
             </div>
         </form>
     </div>
@@ -211,7 +226,7 @@
 <div id="modalEditStaff" class="modal-overlay">
     <div class="modal-content">
         <div class="modal-header">
-            <h4><span class="ui-icon icon-edit" aria-hidden="true"></span> Chỉnh Sửa Thông Tin Nhân Sự</h4>
+            <h4><span class="ui-icon icon-edit" aria-hidden="true"></span> Chỉnh sửa thông tin nhân sự</h4>
             <button type="button" class="modal-close" onclick="closeModal('modalEditStaff')">&times;</button>
         </div>
         <form action="index.php?controller=admin&action=editUser" method="POST">
@@ -268,7 +283,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="closeModal('modalEditStaff')">Hủy bỏ</button>
-                <button type="submit" class="btn btn-primary">Xác Nhận Lưu</button>
+                <button type="submit" class="btn btn-primary">Lưu thông tin</button>
             </div>
         </form>
     </div>
@@ -278,7 +293,7 @@
 <div id="modalAssignRole" class="modal-overlay">
     <div class="modal-content">
         <div class="modal-header">
-            <h4><span class="ui-icon icon-key" aria-hidden="true"></span> Phân Quyền Nhân Sự</h4>
+            <h4><span class="ui-icon icon-key" aria-hidden="true"></span> Phân quyền nhân sự</h4>
             <button type="button" class="modal-close" onclick="closeModal('modalAssignRole')">&times;</button>
         </div>
         <form action="index.php?controller=admin&action=assignRole" method="POST">
@@ -296,12 +311,12 @@
 
             <div class="form-group">
                 <label class="form-label">Phạm vi quyền truy cập</label>
-                <input type="text" name="permissions" id="role_permissions" class="form-control" placeholder="Ví dụ: EXAM_PROCTOR, GRADING_ENTRY, APPEAL_MANAGEMENT, ALL">
+                <input type="text" name="permissions" id="role_permissions" class="form-control" placeholder="Nhập phạm vi quyền được cấp">
             </div>
 
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="closeModal('modalAssignRole')">Hủy bỏ</button>
-                <button type="submit" class="btn btn-primary">Xác Nhận Phân Quyền</button>
+                <button type="submit" class="btn btn-primary">Xác nhận phân quyền</button>
             </div>
         </form>
     </div>
@@ -311,7 +326,7 @@
 <div id="modalImportStaff" class="modal-overlay">
     <div class="modal-content">
         <div class="modal-header">
-            <h4><span class="ui-icon icon-download" aria-hidden="true"></span> Nhập Danh Sách Nhân Sự Hàng Loạt</h4>
+            <h4><span class="ui-icon icon-download" aria-hidden="true"></span> Nhập danh sách Nhân Sự Hàng Loạt</h4>
             <button type="button" class="modal-close" onclick="closeModal('modalImportStaff')">&times;</button>
         </div>
         <form action="index.php?controller=admin&action=importUsers" method="POST" enctype="multipart/form-data">
@@ -330,7 +345,7 @@
 
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="closeModal('modalImportStaff')">Hủy bỏ</button>
-                <button type="submit" class="btn btn-primary">Tải Lên & Nhập Danh Sách</button>
+                <button type="submit" class="btn btn-primary">Tải Lên & Nhập danh sách</button>
             </div>
         </form>
     </div>
@@ -358,14 +373,5 @@ function openAssignRoleModal(staff) {
     openModal('modalAssignRole');
 }
 </script>
-<div class="card"><h3>Tất cả tài khoản (cán bộ và thí sinh)</h3>
-<?php if (!empty($_SESSION['new_password_once'])): ?><p>Mật khẩu mới: <strong><?= htmlspecialchars($_SESSION['new_password_once']) ?></strong></p><?php unset($_SESSION['new_password_once']); endif; ?>
-<form method="get" action="index.php"><input type="hidden" name="controller" value="admin"><input type="hidden" name="action" value="users"><input class="form-control" name="account_q" value="<?= htmlspecialchars($_GET['account_q']??'') ?>" placeholder="Tìm tên đăng nhập"><button class="btn btn-outline" type="submit">Tìm tài khoản</button></form>
-<div class="table-responsive"><table class="table"><thead><tr><th>Tên đăng nhập</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
-<?php foreach ($accounts['rows'] as $account): ?><tr><td><?= htmlspecialchars($account['TenDangNhap']) ?></td><td><?= htmlspecialchars($account['VaiTro']) ?></td><td><?= htmlspecialchars($account['TrangThai']) ?></td><td><form method="post" action="index.php?controller=admin&action=resetPassword" onsubmit="return confirm('Đặt lại mật khẩu tài khoản này?')"><input type="hidden" name="account_id" value="<?= htmlspecialchars($account['MaTaiKhoan']) ?>"><button class="btn btn-outline btn-sm" type="submit">Đặt lại mật khẩu</button></form>
-<?php if($account['MaTaiKhoan']!==$_SESSION['user']['MaTaiKhoan']): ?><form method="post" action="index.php?controller=admin&action=setAccountStatus" onsubmit="return confirm('Thay đổi trạng thái tài khoản?')"><input type="hidden" name="account_id" value="<?= htmlspecialchars($account['MaTaiKhoan']) ?>"><input type="hidden" name="status" value="<?= $account['TrangThai']==='KichHoat'?'BiKhoa':'KichHoat' ?>"><button class="btn btn-outline btn-sm" type="submit"><?= $account['TrangThai']==='KichHoat'?'Khóa tài khoản':'Mở khóa' ?></button></form><?php endif; ?>
-</td></tr><?php endforeach; ?>
-</tbody></table></div>
-<p>Tổng <?= (int)$accounts['total'] ?> tài khoản — Trang <?= (int)$accounts['page'] ?>/<?= (int)$accounts['pages'] ?></p>
-<?php foreach ([-1=>'Trang trước',1=>'Trang sau'] as $step=>$label): $page=$accounts['page']+$step;if($page<1||$page>$accounts['pages'])continue; ?><a class="btn btn-outline btn-sm" href="index.php?<?= htmlspecialchars(http_build_query(['controller'=>'admin','action'=>'users','account_q'=>$_GET['account_q']??'','account_page'=>$page])) ?>"><?= $label ?></a><?php endforeach; ?>
-</div>
+
+<?php endif; ?>

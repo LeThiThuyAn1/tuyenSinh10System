@@ -21,6 +21,6 @@ $examInputType=$examField==='NgayThi'?'date':(($examField==='ThoiGianBatDau'&&$e
 <input class="form-control" type="<?= $examInputType ?>" name="<?= htmlspecialchars($examField) ?>" placeholder="<?= htmlspecialchars($examFormat['sample'][$examIndex]) ?>" required <?= $examInputType==='number'?'min="0" max="1000"':'' ?>>
 <?php endif; ?>
 <?php endforeach; ?>
-<p>Hội đồng được tạo ở trạng thái thành lập; thêm đủ thành viên rồi xác nhận thành lập.</p>
+
 <button class="btn btn-primary" type="submit">Lưu</button></form></div></div>
 <?php endif; ?>

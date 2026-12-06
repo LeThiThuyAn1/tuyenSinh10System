@@ -29,7 +29,7 @@ class CCoiThi extends CBase {
         }
 
         $this->render('index', [
-            'title' => 'Phân Công Cán Bộ Coi Thi & Cảnh Báo Trùng Lịch',
+            'title' => 'Phân công cán bộ coi thi',
             'assignments' => $assignments,
             'officers' => $officers,
             'rooms' => $rooms,

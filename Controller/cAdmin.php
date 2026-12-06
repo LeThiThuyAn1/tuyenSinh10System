@@ -274,7 +274,7 @@ class CAdmin extends CBase {
 
     public function setAccountStatus() {
         $user=$this->requireAuth(['Admin']);$p=new MTaiKhoan();$ok=$p->setAccountStatus($_POST['account_id']??'',$_POST['status']??'',$user['MaTaiKhoan']);
-        $this->setFlash($ok?'success':'danger',$ok?'Đã cập nhật trạng thái tài khoản.':'Không cập nhật được: không được tự khóa hoặc khóa quản trị viên cuối cùng.');$this->redirect('admin','users');
+        $this->setFlash($ok?'success':'danger',$ok?'Đã cập nhật trạng thái tài khoản.':'Không cập nhật được: không được tự khóa hoặc khóa quản trị viên cuối cùng.');$this->redirect('admin','users',['section'=>'accounts']);
     }
 
     public function resetPassword() {
@@ -284,7 +284,7 @@ class CAdmin extends CBase {
             $_SESSION['new_password_once']=$password;
             $this->setFlash('success','Đã đặt lại mật khẩu. Ghi lại mật khẩu mới bên dưới để bàn giao cho tài khoản.');
         } else $this->setFlash('danger','Không đặt lại được mật khẩu.');
-        $this->redirect('admin','users');
+        $this->redirect('admin','users',['section'=>'accounts']);
     }
 
     public function schools() {
@@ -295,7 +295,7 @@ class CAdmin extends CBase {
         unset($_SESSION['import_schools_result']);
         $this->render('schools', [
             'importResult' => $importResult,
-            'title' => 'Quản Lý Trường Học & Đơn Vị',
+            'title' => 'Quản lý trường học',
             'schools' => $schools
         ]);
     }
@@ -384,7 +384,7 @@ class CAdmin extends CBase {
         $quotas = $pChiTieu->all();
         $thptSchools = $pDonVi->getByLoai('THPT');
         $this->render('quotas', [
-            'title' => 'Quản Lý Chỉ Tiêu Tuyển Sinh',
+            'title' => 'Quản lý chỉ tiêu tuyển sinh',
             'quotas' => $quotas,
             'thptSchools' => $thptSchools
         ]);
@@ -435,7 +435,7 @@ class CAdmin extends CBase {
         $this->requireAuth(['Admin']);
         $logs = $pNhatKy->all();
         $this->render('logs', [
-            'title' => 'Nhật Ký Hệ Thống (Audit Logs)',
+            'title' => 'Nhật ký hệ thống',
             'logs' => $logs
         ]);
     }

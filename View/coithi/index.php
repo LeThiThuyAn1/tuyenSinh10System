@@ -1,3 +1,7 @@
+<?php
+$coiThiRoleLabels = ['GiamThi_1' => 'Giám thị 1', 'GiamThi_2' => 'Giám thị 2', 'GiamSat' => 'Giám sát hành lang'];
+$coiThiSessionLabels = ['Sang' => 'Sáng', 'Chieu' => 'Chiều', 'Toi' => 'Tối'];
+?>
 <?php $examDataKind='schedules';require("View/shared/create_exam_data.php"); ?>
 <?php $excelKind = "schedules"; require("View/shared/excel_list.php"); ?>
 <?php $excelKind = "proctors"; require("View/shared/excel_list.php"); ?>
@@ -30,8 +34,8 @@
                     <td><?= htmlspecialchars($a['TenDiemThi']) ?></td>
                     <td><span class="badge badge-info"><?= htmlspecialchars($a['TenPhong']) ?></span></td>
                     <td><span class="badge badge-primary"><?= htmlspecialchars($a['TenMonThi']) ?></span></td>
-                    <td><?= htmlspecialchars($a['NgayThi']) ?> (<?= $a['BuoiThi'] ?>)</td>
-                    <td><?= htmlspecialchars($a['VaiTroCoiThi']) ?></td>
+                    <td><?= htmlspecialchars($a['NgayThi']) ?> (<?= htmlspecialchars($coiThiSessionLabels[$a['BuoiThi']] ?? $a['BuoiThi']) ?>)</td>
+                    <td><?= htmlspecialchars($coiThiRoleLabels[$a['VaiTroCoiThi']] ?? $a['VaiTroCoiThi']) ?></td>
                     <td>
                         <a href="index.php?controller=coithi&action=deleteAssign&id=<?= $a['MaPhanCong'] ?>" 
                            class="btn btn-danger btn-sm"
@@ -79,7 +83,7 @@
                 <select name="schedule_id" class="form-control" required>
                     <?php foreach ($schedules as $sc): ?>
                     <option value="<?= $sc['MaLichThi'] ?>">
-                        Môn <?= htmlspecialchars($sc['TenMonThi']) ?> (<?= $sc['NgayThi'] ?> - Buổi <?= $sc['BuoiThi'] ?> - <?= $sc['ThoiGianBatDau'] ?>)
+                        Môn <?= htmlspecialchars($sc['TenMonThi']) ?> (<?= $sc['NgayThi'] ?> - Buổi <?= htmlspecialchars($coiThiSessionLabels[$sc['BuoiThi']] ?? $sc['BuoiThi']) ?> - <?= $sc['ThoiGianBatDau'] ?>)
                     </option>
                     <?php endforeach; ?>
                 </select>
