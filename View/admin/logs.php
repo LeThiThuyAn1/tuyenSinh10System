@@ -18,7 +18,7 @@
             <tbody>
                 <?php foreach ($logs as $l): ?>
                 <tr>
-                    <td><?= htmlspecialchars($l['ThoiGian']) ?></td>
+                    <td><?= !empty($l['ThoiGian']) ? date('d/m/Y H:i', strtotime($l['ThoiGian'])) : '—' ?></td>
                     <td><strong><?= htmlspecialchars($l['TenDangNhap'] ?? 'System') ?></strong></td>
                     <td><span class="badge badge-role"><?= htmlspecialchars($l['VaiTro'] ?? 'SYSTEM') ?></span></td>
                     <td><span class="badge badge-info"><?= htmlspecialchars($l['HanhDong']) ?></span></td>

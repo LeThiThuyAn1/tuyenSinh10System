@@ -251,6 +251,10 @@ $queryBase = http_build_query([
 
         <!-- BẢNG CHI TIẾT ĐIỂM THI -->
         <h4 style="margin-bottom: 12px; font-size: 15px;"><span class="ui-icon icon-clipboard" aria-hidden="true"></span> Bảng Chi Tiết Điểm Thi (<?= count($report['rows']) ?> bản ghi)</h4>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">
+            <input id="scoreDetailSearch" type="search" class="form-control" placeholder="Tìm theo số báo danh hoặc họ tên" aria-label="Tìm theo số báo danh hoặc họ tên" style="flex:1; min-width:220px;">
+            <button type="button" id="scoreDetailFind" class="btn btn-primary btn-sm"><span class="ui-icon icon-search" aria-hidden="true"></span> Tìm kiếm</button>
+        </div>
         <div class="table-responsive">
             <table class="table">
                 <thead>
@@ -267,7 +271,7 @@ $queryBase = http_build_query([
                         <th>Điểm Kết Luận</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="scoreDetailBody">
                     <?php foreach ($report['rows'] as $i => $r): ?>
                     <tr>
                         <td><?= $i + 1 ?></td>
@@ -282,8 +286,58 @@ $queryBase = http_build_query([
                         <td><strong style="color: var(--success); font-size: 15px;"><?= number_format($r['DiemSo'], 2) ?></strong></td>
                     </tr>
                     <?php endforeach; ?>
+                    <tr id="scoreDetailEmpty" hidden><td colspan="10" style="text-align:center; color:#64748b; padding:24px;">Không tìm thấy bài thi phù hợp.</td></tr>
                 </tbody>
             </table>
         </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:16px;">
+            <span id="scoreDetailCount" aria-live="polite" style="font-size:13px; color:#64748b;"></span>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <button type="button" id="scoreDetailPrev" class="btn btn-outline btn-sm">Trước</button>
+                <span id="scoreDetailPage" style="font-size:13px;"></span>
+                <button type="button" id="scoreDetailNext" class="btn btn-outline btn-sm">Sau</button>
+            </div>
+        </div>
+        <script>
+        (function () {
+            const body = document.getElementById('scoreDetailBody');
+            const search = document.getElementById('scoreDetailSearch');
+            const empty = document.getElementById('scoreDetailEmpty');
+            const prev = document.getElementById('scoreDetailPrev');
+            const next = document.getElementById('scoreDetailNext');
+            const count = document.getElementById('scoreDetailCount');
+            const pageLabel = document.getElementById('scoreDetailPage');
+            const rows = Array.from(body.rows).filter(row => row !== empty);
+            const normalize = value => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
+            const entries = rows.map(row => ({row, key: normalize(row.cells[1].textContent + ' ' + row.cells[2].textContent)}));
+            const pageSize = 20;
+            let page = 1;
+            let keyword = "";
+            function render() {
+                const matches = entries.filter(entry => entry.key.includes(keyword));
+                const pages = Math.max(1, Math.ceil(matches.length / pageSize));
+                page = Math.max(1, Math.min(page, pages));
+                const start = (page - 1) * pageSize;
+                const end = Math.min(start + pageSize, matches.length);
+                rows.forEach(row => { row.style.display = 'none'; });
+                matches.slice(start, end).forEach((entry, i) => {
+                    entry.row.style.display = '';
+                    entry.row.cells[0].textContent = start + i + 1;
+                });
+                empty.hidden = matches.length !== 0;
+                empty.style.display = matches.length ? 'none' : 'table-row';
+                count.textContent = 'Hiển thị ' + (matches.length ? start + 1 : 0) + '–' + end + ' / ' + matches.length + ' bản ghi' + (keyword ? ' (tổng: ' + rows.length + ')' : '');
+                pageLabel.textContent = 'Trang ' + page + ' / ' + pages;
+                prev.disabled = page <= 1;
+                next.disabled = page >= pages;
+            }
+            function find() { keyword = normalize(search.value); page = 1; render(); }
+            document.getElementById('scoreDetailFind').addEventListener('click', find);
+            search.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); find(); } });
+            prev.addEventListener('click', () => { page--; render(); });
+            next.addEventListener('click', () => { page++; render(); });
+            render();
+        })();
+        </script>
     <?php endif; ?>
 </div>

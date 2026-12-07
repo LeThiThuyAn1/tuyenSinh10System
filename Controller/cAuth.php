@@ -46,7 +46,11 @@ class CAuth extends CBase {
         $_SESSION['user'] = $user;
         $pNhatKy->log('DangNhap', $user['MaTaiKhoan'], 'TaiKhoan', $user['MaTaiKhoan'], null, 'Dang nhap thanh cong', 'Nguoi dung dang nhap');
 
-        $this->setFlash('success', 'Đăng nhập thành công! Chào mừng ' . $user['TenDangNhap']);
+        $displayName = $user['VaiTro'] === 'Admin'
+    ? 'Quản trị viên'
+    : $user['TenDangNhap'];
+
+$this->setFlash('success', 'Đăng nhập thành công! Chào mừng ' . $displayName . '!');
         
         $role = $user['VaiTro'];
         $target = getControllerByRole($role);

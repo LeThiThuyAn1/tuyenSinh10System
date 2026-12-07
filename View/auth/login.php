@@ -1,19 +1,18 @@
 <div class="auth-card">
     <div class="auth-header">
         <div class="logo"><span class="ui-icon icon-graduation" aria-hidden="true"></span></div>
-        <h3>TUYỂN SINH VÀO LỚP 10</h3>
-        <p>Hệ thống Quản lý Tuyển sinh - Kiến trúc MVC Chuẩn</p>
+        <h3>HÊ THỐNG TUYỂN SINH LỚP 10</h3>
     </div>
 
     <form action="index.php?controller=auth&action=processLogin" method="POST">
         <div class="form-group">
             <label class="form-label">Tên đăng nhập / Số báo danh</label>
-            <input type="text" name="username" class="form-control" placeholder="Nhập tên đăng nhập hoặc SBD" required data-validate="username">
+            <input type="text" name="username" class="form-control" placeholder="Nhập tên đăng nhập hoặc số báo danh" required data-validate="username">
         </div>
 
         <div class="form-group">
             <label class="form-label">Mật khẩu</label>
-            <input type="password" name="password" class="form-control" placeholder="Mật khẩu mặc định: 123" required data-validate="password">
+            <input type="password" name="password" class="form-control" placeholder="Nhập mật khẩu" required data-validate="password">
         </div>
 
         <button type="submit" class="btn btn-primary" style="width: 100%; padding: 12px; margin-top: 8px;">

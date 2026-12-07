@@ -47,9 +47,7 @@ class CSoGddt extends CBase {
         $rooms = $pCoiThi->getAllRooms();
 
         $pChamThi=new MChamThi(); $pBaiThi=new MBaiThi(); $pCanBo=new MCanBo();
-        $pThoiHan=new MThoiHan();
         $this->render('councils', [
-            'periods'=>$pThoiHan->all(),
             'gradingAssignments'=>$pChamThi->all(), 'gradingBags'=>$pBaiThi->getAllBags(),
             'gradingOfficers'=>$pCanBo->all(), 'councilMembers'=>$pCoiThi->councilMembers(),
             'title' => 'Thành Lập Điểm Thi & Hội Đồng Thi',
@@ -66,9 +64,20 @@ class CSoGddt extends CBase {
         catch(Exception $e){$this->setFlash('danger',$e instanceof PDOException?'Mã bị trùng hoặc dữ liệu không lưu được.':$e->getMessage());}
         $this->redirect('sogddt','councils');
     }
+    // Giao diện riêng để xem và cập nhật thời hạn tuyển sinh.
+    public function periods() {
+        $this->requireAuth(['SoGDDT', 'Admin']);
+        $pThoiHan = new MThoiHan();
+        $this->render('periods', [
+            'title' => 'Thiết lập thời hạn tuyển sinh',
+            'cycles' => $pThoiHan->getCycles(),
+            'periods' => $pThoiHan->all()
+        ]);
+    }
+
     public function updatePeriod() {
         $user=$this->requireAuth(['SoGDDT','Admin']);$p=new MThoiHan();$ok=$p->update($_POST['period_id']??'',$_POST['start']??'',$_POST['end']??'',$_POST['status']??'',$user['MaTaiKhoan']);
-        $this->setFlash($ok?'success':'danger',$ok?'Đã lưu thời hạn.':'Ngày bắt đầu/kết thúc hoặc trạng thái không hợp lệ.');$this->redirect('sogddt','councils');
+        $this->setFlash($ok?'success':'danger',$ok?'Đã lưu thời hạn.':'Ngày bắt đầu/kết thúc hoặc trạng thái không hợp lệ.');$this->redirect('sogddt','periods');
     }
 
     public function createSite() {$this->createExamData('sites');}

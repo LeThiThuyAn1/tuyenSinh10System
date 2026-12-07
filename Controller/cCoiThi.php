@@ -3,6 +3,7 @@
  * CONTROLLER: HỘI ĐỒNG COI THI (CoiThiController)
  */
 require_once("Model/mCoiThi.php");
+require_once("Model/mBaiThi.php");
 require_once("Model/mCanBo.php");
 require_once("Model/mNhapExcel.php");
 require_once("Model/mNhatKy.php");
@@ -17,7 +18,7 @@ class CCoiThi extends CBase {
         $pCanBo = new MCanBo();
         $user = $this->requireAuth(['ThuKyCoiThi', 'HoiDongThi', 'Admin', 'SoGDDT']);
         $assignments = $pCoiThi->getAllAssignments();
-        $officers = $pCanBo->all();
+        $officers = array_values(array_filter($pCanBo->all(), static function ($o) { return ($o['TrangThai'] ?? '') !== 'KhongHoatDong'; }));
         $rooms = $pCoiThi->getAllRooms();
         $schedules = $pCoiThi->getAllSchedules();
         $pBaiThi=new MBaiThi();
@@ -29,12 +30,13 @@ class CCoiThi extends CBase {
         }
 
         $this->render('index', [
-            'title' => 'Phân Công Cán Bộ Coi Thi & Cảnh Báo Trùng Lịch',
+            'title' => 'Phân công cán bộ coi thi',
             'assignments' => $assignments,
             'officers' => $officers,
             'rooms' => $rooms,
             'schedules' => $schedules,
-            'examSubjects' => $pBaiThi->getAllSubjects()
+            'examSubjects' => $pBaiThi->getAllSubjects(),
+            'canModify' => in_array($user['VaiTro'], ['ThuKyCoiThi','HoiDongThi','Admin'], true)
         ]);
     }
 
@@ -65,7 +67,15 @@ class CCoiThi extends CBase {
                 if ($room['MaPhongThi'] === $data['MaPhongThi'] && in_array($room['MaDiemThi'], $scope['sites'], true)) $allowed = true;
             }
             if (!$allowed) $this->forbidden();
-            $res = $pCoiThi->assignProctor($data, $user['MaTaiKhoan']);
+            $editId = trim($_POST['assignment_id'] ?? '');
+            if ($editId !== '') {
+                $old = null;
+                foreach ($pCoiThi->getAllAssignments() as $row) if ($row['MaPhanCong'] === $editId) $old=$row;
+                if (!$old || ($user['VaiTro'] !== 'Admin' && !in_array($old['MaDiemThi'], $scope['sites'], true))) $this->forbidden();
+                $data['MaCanBo']=$old['MaCanBo'];
+                $data['MaPhanCong']=$editId;
+            }
+            $res = $pCoiThi->assignProctor($data, $user['MaTaiKhoan'], $editId !== '' ? $editId : null);
             if ($res['success']) {
                 $this->setFlash('success', $res['message']);
             } else {
@@ -78,7 +88,8 @@ class CCoiThi extends CBase {
     public function deleteAssign() {
         $pCoiThi = new MCoiThi();
         $user = $this->requireAuth(['ThuKyCoiThi', 'HoiDongThi', 'Admin']);
-        $id = $_GET['id'] ?? '';
+        $id = trim($_POST['id'] ?? '');
+        $reason = trim($_POST['reason'] ?? '');
         if ($id) {
             $scope = $this->scope($user);
             $allowed = $user['VaiTro'] === 'Admin';
@@ -86,8 +97,8 @@ class CCoiThi extends CBase {
                 if ($assignment['MaPhanCong'] === $id && in_array($assignment['MaDiemThi'], $scope['sites'], true)) $allowed = true;
             }
             if (!$allowed) $this->forbidden();
-            $pCoiThi->deleteAssignment($id, $user['MaTaiKhoan']);
-            $this->setFlash('success', 'Đã hủy phân công coi thi.');
+            $ok = $reason !== '' && $pCoiThi->deleteAssignment($id, $user['MaTaiKhoan'], $reason);
+            $this->setFlash($ok?'success':'danger', $ok?'Đã hủy phân công coi thi.':'Không thể hủy. Vui lòng nhập lý do và chọn phân công đang hiệu lực.');
         }
         $this->redirect('coithi', 'index');
     }
