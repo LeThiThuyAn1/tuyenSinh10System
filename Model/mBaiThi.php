@@ -317,7 +317,8 @@ public function getAllExamsWithPhach(
             $params = [];
 
             if (!empty($filters['school'])) {
-                $where[] = "EXISTS (SELECT 1 FROM NguyenVong nv_f WHERE nv_f.MaThiSinh = ts.MaThiSinh AND nv_f.MaTruong = :school)";
+                // Lọc theo NV1 để khớp với cột "Nguyện vọng 1" hiển thị trên báo cáo
+                $where[] = "nv1.MaTruong = :school";
                 $params['school'] = $filters['school'];
             }
 
