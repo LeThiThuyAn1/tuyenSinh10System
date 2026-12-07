@@ -135,6 +135,7 @@ if (isset($_SESSION['flash'])) {
                     <a href="index.php?controller=thisinh&action=scores" class="nav-item <?= ($_GET['action'] ?? '') === 'scores' ? 'active' : '' ?>"><span class="ui-icon icon-chart" aria-hidden="true"></span> Tra Cứu Điểm Thi</a>
                     <a href="index.php?controller=thisinh&action=admission" class="nav-item <?= ($_GET['action'] ?? '') === 'admission' ? 'active' : '' ?>"><span class="ui-icon icon-graduation" aria-hidden="true"></span> Trúng Tuyển & Nhập Học</a>
                     <a href="index.php?controller=thisinh&action=appeal" class="nav-item <?= ($_GET['action'] ?? '') === 'appeal' ? 'active' : '' ?>"><span class="ui-icon icon-clipboard" aria-hidden="true"></span> Đơn Phúc Khảo</a>
+                    <a href="index.php?controller=thisinh&action=appealHistory" class="nav-item <?= ($_GET['action'] ?? '') === 'appealHistory' ? 'active' : '' ?>"><span class="ui-icon icon-file" aria-hidden="true"></span> Xem lại đơn ĐKPK</a>
                 <?php endif; ?>
 
             </nav>

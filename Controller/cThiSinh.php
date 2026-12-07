@@ -142,7 +142,7 @@ class CThiSinh extends CBase {
         $pDonVi = new MDonVi();
         $student = $this->getStudent();
         $wishes = $student ? $pNguyenVong->getByCandidateId($student['MaThiSinh']) : [];
-        $schools = $pDonVi->getByLoai('THPT');
+        $schools = $pDonVi->getActiveByLoai('THPT');
 
         $period=new MThoiHan();
         $this->render('preferences', [
@@ -279,6 +279,18 @@ class CThiSinh extends CBase {
             'appeals' => $appeals,
             'subjects' => $subjects,
             'scores' => $scores
+        ]);
+    }
+
+    public function appealHistory() {
+        $pPhucKhao = new MPhucKhao();
+        $student = $this->getStudent();
+        $appeals = $student ? $pPhucKhao->getByCandidateId($student['MaThiSinh']) : [];
+
+        $this->render('appeal_history', [
+            'title' => 'Xem Lại Đơn Đăng Ký Phúc Khảo',
+            'student' => $student,
+            'appeals' => $appeals
         ]);
     }
 
