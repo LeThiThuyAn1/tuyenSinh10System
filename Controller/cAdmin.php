@@ -290,13 +290,18 @@ class CAdmin extends CBase {
     public function schools() {
         $pDonVi = new MDonVi();
         $this->requireAuth(['Admin']);
-        $schools = $pDonVi->all();
+        $keyword = trim((string)($_GET['q'] ?? ''));
+        $schoolType = trim((string)($_GET['type'] ?? 'THPT'));
+        if (!in_array($schoolType, ['ALL', 'THPT', 'THCS', 'So'], true)) $schoolType = 'THPT';
+        $schools = $pDonVi->search($keyword, $schoolType);
         $importResult = $_SESSION['import_schools_result'] ?? null;
         unset($_SESSION['import_schools_result']);
         $this->render('schools', [
             'importResult' => $importResult,
             'title' => 'Quản Lý Trường Học & Đơn Vị',
-            'schools' => $schools
+            'schools' => $schools,
+            'schoolKeyword' => $keyword,
+            'schoolType' => $schoolType
         ]);
     }
 
@@ -336,7 +341,7 @@ class CAdmin extends CBase {
 
     public function createSchool() {
         $pDonVi = new MDonVi();
-        $this->requireAuth(['Admin']);
+        $user = $this->requireAuth(['Admin']);
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $data = [
                 'MaDonVi' => trim($_POST['school_id'] ?? ''),
@@ -346,10 +351,15 @@ class CAdmin extends CBase {
                 'KhuVuc' => trim($_POST['region'] ?? 'KhuVuc_1'),
                 'SDT' => trim($_POST['phone'] ?? ''),
                 'Email' => trim($_POST['email'] ?? ''),
-                'TongChiTieu' => intval($_POST['quota'] ?? 0)
+                'TongChiTieu' => trim((string)($_POST['quota'] ?? '0'))
             ];
 
-            if ($pDonVi->create($data)) {
+            $validationError = $pDonVi->validateImportRow($data);
+            if ($validationError !== '') {
+                $this->setFlash('danger', 'Không thể thêm đơn vị: ' . $validationError);
+            } elseif ($pDonVi->create($data)) {
+                $pNhatKy = new MNhatKy();
+                $pNhatKy->log('ThemDonVi', $user['MaTaiKhoan'], 'DonVi', $data['MaDonVi'], null, $data, 'Thêm mới đơn vị/trường học');
                 $this->setFlash('success', 'Thêm trường học thành công.');
             } else {
                 $this->setFlash('danger', 'Mã trường đã tồn tại hoặc lỗi tạo trường.');
@@ -359,20 +369,68 @@ class CAdmin extends CBase {
     }
 
     public function editSchool() {
-        $user=$this->requireAuth(['Admin']);$p=new MDonVi();$id=$_POST['school_id']??'';$old=$p->find($id);
+        $user=$this->requireAuth(['Admin']);$p=new MDonVi();$id=trim($_POST['school_id']??'');$old=$p->find($id);
         $data=['TenDonVi'=>trim($_POST['school_name']??''),'DiaChi'=>trim($_POST['address']??''),'KhuVuc'=>trim($_POST['region']??''),'SDT'=>trim($_POST['phone']??''),'Email'=>trim($_POST['email']??'')];
-        $ok=$old && $p->update($id,$data);
+        $validationError=$p->validateUpdate($data);
+        $ok=$old && $validationError==='' && $p->update($id,$data);
         if ($ok) {$log=new MNhatKy();$log->log('CapNhatDonVi',$user['MaTaiKhoan'],'DonVi',$id,$old,$data,'Chỉnh sửa thông tin đơn vị');}
-        $this->setFlash($ok?'success':'danger',$ok?'Đã cập nhật đơn vị.':'Không cập nhật được: kiểm tra tên, địa chỉ, điện thoại và email.');$this->redirect('admin','schools');
+        $message=$ok?'Đã cập nhật đơn vị.':($validationError!==''?$validationError:'Không tìm thấy đơn vị hoặc không lưu được thay đổi.');
+        $this->setFlash($ok?'success':'danger',$message);$this->redirect('admin','schools');
+    }
+
+    public function deactivateSchool() {
+        $pDonVi = new MDonVi();
+        $user = $this->requireAuth(['Admin']);
+        $id = trim((string)($_POST['id'] ?? ''));
+        $old = $id !== '' ? $pDonVi->find($id) : null;
+        $ok = $old && $pDonVi->deactivate($id);
+        if ($ok) {
+            (new MNhatKy())->log('NgungHoatDongDonVi', $user['MaTaiKhoan'], 'DonVi', $id,
+                ['TrangThai' => $old['TrangThai'] ?? '', 'TrangThaiHoatDong' => $old['TrangThaiHoatDong'] ?? ''],
+                ['TrangThai' => 'NgungHoatDong', 'TrangThaiHoatDong' => $old['LoaiDonVi'] === 'THPT' ? 'NgungHoatDong' : null],
+                'Ngừng hoạt động đơn vị/trường học');
+            $this->setFlash('warning', 'Đơn vị đã chuyển sang trạng thái Ngừng hoạt động. Có thể kích hoạt lại bất cứ lúc nào.');
+        } else {
+            $this->setFlash('danger', 'Không ngừng hoạt động được đơn vị. Hãy tải lại danh sách và kiểm tra dữ liệu.');
+        }
+        $this->redirect('admin', 'schools');
     }
 
     public function deleteSchool() {
         $pDonVi = new MDonVi();
-        $this->requireAuth(['Admin']);
-        $id = $_GET['id'] ?? '';
+        $user = $this->requireAuth(['Admin']);
+        $id = trim((string)($_POST['id'] ?? ''));
         if ($id) {
-            $pDonVi->delete($id);
-            $this->setFlash('success', 'Đã xóa trường học.');
+            $result = $pDonVi->deleteSafely($id);
+            if ($result['success'] && $result['mode'] === 'deleted') {
+                $this->setFlash('success', 'Đã xóa đơn vị chưa có dữ liệu liên quan.');
+                (new MNhatKy())->log('XoaDonVi', $user['MaTaiKhoan'], 'DonVi', $id, null, null, 'Xóa đơn vị chưa được sử dụng');
+            } elseif ($result['success']) {
+                $this->setFlash('warning', 'Đơn vị đang được sử dụng nên đã chuyển sang trạng thái Ngừng hoạt động.');
+                (new MNhatKy())->log('NgungHoatDongDonVi', $user['MaTaiKhoan'], 'DonVi', $id, 'HoatDong', 'NgungHoatDong', 'Bảo toàn dữ liệu tham chiếu');
+            } else {
+                $this->setFlash('danger', 'Không xóa được đơn vị. Hãy tải lại danh sách và kiểm tra dữ liệu liên quan.');
+            }
+        } else {
+            $this->setFlash('danger', 'Thiếu mã đơn vị cần xóa.');
+        }
+        $this->redirect('admin', 'schools');
+    }
+
+    public function activateSchool() {
+        $user = $this->requireAuth(['Admin']);
+        $pDonVi = new MDonVi();
+        $id = trim((string)($_POST['id'] ?? ''));
+        $old = $id !== '' ? $pDonVi->find($id) : null;
+        $ok = $old && $pDonVi->reactivate($id);
+        if ($ok) {
+            (new MNhatKy())->log('KichHoatDonVi', $user['MaTaiKhoan'], 'DonVi', $id,
+                ['TrangThai' => $old['TrangThai'] ?? '', 'TrangThaiHoatDong' => $old['TrangThaiHoatDong'] ?? ''],
+                ['TrangThai' => 'HoatDong', 'TrangThaiHoatDong' => $old['LoaiDonVi'] === 'THPT' ? 'HoatDong' : null],
+                'Kích hoạt lại đơn vị/trường học');
+            $this->setFlash('success', 'Đã chuyển đơn vị về trạng thái Hoạt động.');
+        } else {
+            $this->setFlash('danger', 'Không kích hoạt được đơn vị. Hãy tải lại danh sách và kiểm tra cấu hình trường.');
         }
         $this->redirect('admin', 'schools');
     }
