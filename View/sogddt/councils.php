@@ -34,8 +34,9 @@
 
 <div class="card">
     <div class="card-header">
-        <h3 class="card-title"><span class="ui-icon icon-clipboard" aria-hidden="true"></span> Danh Sách Hội Đồng Thi (Coi thi, Chấm thi, Phúc khảo)</h3>
+        <h3 class="card-title"><span class="ui-icon icon-clipboard" aria-hidden="true"></span> Danh sách hội đồng thi (Coi thi, Chấm thi, Phúc khảo)</h3>
     </div>
+    <p style="color:#64748b;margin-bottom:12px;">Tạo hội đồng, thêm thành viên ở mục bên dưới, sau đó xác nhận thành lập khi đủ Chủ tịch, Phó chủ tịch và Thư ký.</p>
     <div class="table-responsive">
         <table class="table">
             <thead>
@@ -56,13 +57,13 @@
                     <td><strong><?= htmlspecialchars($c['TenHoiDong']) ?></strong></td>
                     <td>
                         <span class="badge <?= $c['LoaiHoiDong'] === 'ChamThi' ? 'badge-primary' : ($c['LoaiHoiDong'] === 'CoiThi' ? 'badge-info' : 'badge-warning') ?>">
-                            <?= htmlspecialchars($c['LoaiHoiDong']) ?>
+                            <?= htmlspecialchars(['CoiThi'=>'Coi thi','ChamThi'=>'Chấm thi','PhucKhao'=>'Phúc khảo'][$c['LoaiHoiDong']]??$c['LoaiHoiDong']) ?>
                         </span>
                     </td>
                     <td><?= htmlspecialchars($c['SoQuyetDinh']) ?></td>
-                    <td><?= htmlspecialchars($c['ThoiGianBatDau']) ?></td>
-                    <td><?= htmlspecialchars($c['ThoiGianKetThuc']) ?></td>
-                    <td><span class="badge badge-success"><?= htmlspecialchars($c['TrangThai']) ?></span><form method="post" action="index.php?controller=sogddt&action=finalizeCouncil"><input type="hidden" name="council_id" value="<?= htmlspecialchars($c['MaHoiDong']) ?>"><button class="btn btn-outline btn-sm" type="submit">Xác nhận thành lập</button></form></td>
+                    <td><?= !empty($c['ThoiGianBatDau']) ? date('d/m/Y H:i', strtotime($c['ThoiGianBatDau'])) : '—' ?></td>
+                    <td><?= !empty($c['ThoiGianKetThuc']) ? date('d/m/Y H:i', strtotime($c['ThoiGianKetThuc'])) : '—' ?></td>
+                    <td><span class="badge badge-success"><?= htmlspecialchars(['ThanhLap'=>'Chờ xác nhận','HoatDong'=>'Đã xác nhận thành lập'][$c['TrangThai']]??$c['TrangThai']) ?></span><form method="post" action="index.php?controller=sogddt&action=finalizeCouncil"><input type="hidden" name="council_id" value="<?= htmlspecialchars($c['MaHoiDong']) ?>"><button class="btn btn-outline btn-sm" type="submit">Xác nhận thành lập</button></form></td>
                 </tr>
                 <?php endforeach; ?>
             </tbody>
@@ -90,7 +91,7 @@
     </tbody></table>
 </div>
 <div class="card">
-    <h3>Thành viên và phạm vi hội đồng</h3>
+    <div class="card-header"><h3 class="card-title">Thành viên hội đồng thi</h3></div>
     <form method="post" action="index.php?controller=sogddt&action=addCouncilMember" class="form-row">
         <div class="form-group"><label class="form-label">Hội đồng</label><select class="form-control" name="council_id" required>
         <?php foreach ($councils as $council): ?><option value="<?= htmlspecialchars($council['MaHoiDong']) ?>"><?= htmlspecialchars($council['TenHoiDong']) ?></option><?php endforeach; ?>
@@ -103,15 +104,8 @@
     </form>
     <table class="table"><thead><tr><th>Hội đồng</th><th>Cán bộ</th><th>Vai trò</th><th>Thao tác</th></tr></thead><tbody>
     <?php foreach ($councilMembers as $member): ?>
-    <tr><td><?= htmlspecialchars($member['TenHoiDong']) ?></td><td><?= htmlspecialchars($member['HoTen']) ?></td><td><?= htmlspecialchars($member['VaiTroTrongHoiDong']) ?></td><td>
+    <tr><td><?= htmlspecialchars($member['TenHoiDong']) ?></td><td><?= htmlspecialchars($member['HoTen']) ?></td><td><?= htmlspecialchars(['ChuTich'=>'Chủ tịch','PhoChuTich'=>'Phó chủ tịch','ThuKy'=>'Thư ký','UyVien'=>'Ủy viên'][$member['VaiTroTrongHoiDong']]??$member['VaiTroTrongHoiDong']) ?></td><td>
         <form method="post" action="index.php?controller=sogddt&action=removeCouncilMember"><input type="hidden" name="id" value="<?= htmlspecialchars($member['MaThanhVien']) ?>"><button class="btn btn-outline btn-sm" type="submit">Thu hồi</button></form></td></tr>
     <?php endforeach; ?>
     </tbody></table>
 </div>
-<div class="card"><h3>Thời hạn các nghiệp vụ tuyển sinh</h3>
-<p>Mở đúng thời hạn đăng ký nguyện vọng, phúc khảo và nhập học. Xét bổ sung cần mở DOT-02 và kết thúc thời hạn nhập học chính thức.</p>
-<div class="table-responsive"><table class="table"><thead><tr><th>Đợt / Thời hạn</th><th>Cấu hình</th></tr></thead><tbody>
-<?php foreach($periods as$period): ?><tr><td><?= htmlspecialchars($period['TenDot']) ?></td><td><form method="post" action="index.php?controller=sogddt&action=updatePeriod" style="display:flex;flex-wrap:wrap;gap:8px;">
-<input type="hidden" name="period_id" value="<?= htmlspecialchars($period['MaDot']) ?>"><label>Từ <input class="form-control" type="date" name="start" value="<?= htmlspecialchars($period['NgayBatDau']) ?>" required></label><label>Đến <input class="form-control" type="date" name="end" value="<?= htmlspecialchars($period['NgayKetThuc']) ?>" required></label>
-<select class="form-control" name="status"><?php foreach(['ChuaMo'=>'Chưa mở','DangMo'=>'Đang mở','DaDong'=>'Đã đóng']as$value=>$label): ?><option value="<?= $value ?>" <?= $period['TrangThai']===$value?'selected':'' ?>><?= $label ?></option><?php endforeach; ?></select><button class="btn btn-primary btn-sm" type="submit">Lưu thời hạn</button></form></td></tr><?php endforeach; ?>
-</tbody></table></div></div>

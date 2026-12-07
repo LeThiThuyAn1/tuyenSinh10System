@@ -27,7 +27,7 @@
                     <tr>
                         <td><code><?= htmlspecialchars($pk['MaPhucKhao']) ?></code></td>
                         <td><strong><?= htmlspecialchars($pk['TenMonThi']) ?></strong></td>
-                        <td><?= htmlspecialchars($pk['NgayDangKy']) ?></td>
+                        <td><?= !empty($pk['NgayDangKy']) ? date('d/m/Y H:i', strtotime($pk['NgayDangKy'])) : '—' ?></td>
                         <td><?= htmlspecialchars($pk['DiemTruocPhucKhao']) ?></td>
                         <td>
                             <strong style="color: var(--success); font-size: 16px;">

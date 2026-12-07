@@ -88,7 +88,7 @@ class MCanBo {
         return $stmt->fetch() ?: null;
     }
 
-    public function validateStaffData($data, $isUpdate = false, $excludeMaCanBo = null, $excludeMaTaiKhoan = null) {
+    public function validateStaffData($data, $isUpdate = false, $excludeMaCanBo = null, $excludeMaTaiKhoan = null, $profileOnly = false) {
         $p = new Connect();
         $con = $p->connect();
         $errors = [];
@@ -116,11 +116,11 @@ class MCanBo {
         }
 
         $validRoles = array_keys($this->getRoleOptions());
-        if ($vaiTro === '' || !in_array($vaiTro, $validRoles, true)) {
+        if (!$profileOnly && ($vaiTro === '' || !in_array($vaiTro, $validRoles, true))) {
             $errors[] = 'Vai trò/Quyền hạn không hợp lệ.';
         }
 
-        if (!$isUpdate && $username === '') {
+        if (!$profileOnly && !$isUpdate && $username === '') {
             $errors[] = 'Tên đăng nhập không được để trống.';
         } elseif ($username !== '' && !preg_match('/^[a-zA-Z0-9_]{3,30}$/', $username)) {
             $errors[] = 'Tên đăng nhập phải từ 3 đến 30 ký tự (chữ, số hoặc dấu gạch dưới).';
@@ -280,6 +280,79 @@ class MCanBo {
                 $stmtTK->execute([
                     'VaiTro' => $data['VaiTro'],
                     'Quyen' => $data['QuyenTruyCap'] ?? ($existing['QuyenTruyCap'] ?? 'ALL'),
+                    'Email' => trim($data['Email'] ?? '') ?: null,
+                    'Sdt' => trim($data['Sdt'] ?? '') ?: null,
+                    'TrangThai' => $trangThaiTK,
+                    'MaTK' => $existing['MaTaiKhoan']
+                ]);
+            }
+
+            $con->commit();
+            return ['success' => true, 'message' => 'Cập nhật thông tin nhân sự thành công.'];
+        } catch (Exception $e) {
+            if ($con->inTransaction()) {
+                $con->rollBack();
+            }
+            return ['success' => false, 'message' => 'Không thể lưu thông tin nhân sự (lỗi hệ thống/CSDL).'];
+        }
+    }
+
+    public function createStaffProfile($data) {
+        $validation = $this->validateStaffData($data, false, null, null, true);
+        if (!$validation['valid']) return ['success'=>false, 'message'=>implode(' ', $validation['errors'])];
+        try {
+            $data['MaCanBo'] = 'CB-'.strtoupper(bin2hex(random_bytes(6)));
+            $data['MaTaiKhoan'] = null;
+            if (!$this->create($data)) return ['success'=>false,'message'=>'Không thêm được hồ sơ nhân sự.'];
+            return ['success'=>true,'MaCanBo'=>$data['MaCanBo'],'message'=>'Đã thêm hồ sơ nhân sự. Có thể cấp tài khoản tại Quản lý tài khoản.'];
+        } catch (Exception $e) {
+            return ['success'=>false,'message'=>'Không thể lưu hồ sơ nhân sự (lỗi hệ thống/CSDL).'];
+        }
+    }
+
+    public function updateStaffProfile($maCanBo, $data) {
+        $p = new Connect();
+        $con = $p->connect();
+        if (!$con) {
+            return ['success' => false, 'message' => 'Không thể lưu thông tin nhân sự do lỗi kết nối cơ sở dữ liệu.'];
+        }
+
+        $existing = $this->find($maCanBo);
+        if (!$existing) {
+            return ['success' => false, 'message' => 'Không tìm thấy nhân sự cần chỉnh sửa.'];
+        }
+
+        $validation = $this->validateStaffData($data, true, $maCanBo, $existing['MaTaiKhoan'] ?? null, true);
+        if (!$validation['valid']) {
+            return ['success' => false, 'message' => implode(' ', $validation['errors'])];
+        }
+
+        try {
+            $con->beginTransaction();
+
+            $trangThaiCB = ($data['TrangThai'] ?? 'SanSang') === 'KhongHoatDong' ? 'KhongHoatDong' : 'SanSang';
+            $trangThaiTK = $trangThaiCB === 'KhongHoatDong' ? 'BiKhoa' : ($existing['TrangThaiTaiKhoan'] ?? 'KichHoat');
+
+            $stmtCB = $con->prepare("UPDATE CanBo
+                                    SET HoTen = :HoTen, Sdt = :Sdt, Email = :Email, MonGiangDay = :Mon,
+                                        ChucVuCongTac = :ChucVu, MaDonVi = :MaDV, TrangThai = :TrangThai
+                                    WHERE MaCanBo = :MaCB");
+            $stmtCB->execute([
+                'HoTen' => trim($data['HoTen']),
+                'Sdt' => trim($data['Sdt'] ?? '') ?: null,
+                'Email' => trim($data['Email'] ?? '') ?: null,
+                'Mon' => trim($data['MonGiangDay'] ?? '') ?: null,
+                'ChucVu' => trim($data['ChucVuCongTac']),
+                'MaDV' => $data['MaDonVi'],
+                'TrangThai' => $trangThaiCB,
+                'MaCB' => $maCanBo
+            ]);
+
+            if (!empty($existing['MaTaiKhoan'])) {
+                $stmtTK = $con->prepare("UPDATE TaiKhoan
+                                        SET Email = :Email, Sdt = :Sdt, TrangThai = :TrangThai
+                                        WHERE MaTaiKhoan = :MaTK");
+                $stmtTK->execute([
                     'Email' => trim($data['Email'] ?? '') ?: null,
                     'Sdt' => trim($data['Sdt'] ?? '') ?: null,
                     'TrangThai' => $trangThaiTK,

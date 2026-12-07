@@ -43,7 +43,7 @@ require("View/shared/import_candidates.php");
                     <td><strong><?= htmlspecialchars($c['HoTen']) ?></strong></td>
                     <td><span class="badge badge-info"><?= htmlspecialchars($c['LopHoc'] ?? '') ?></span></td>
                     <td><?= htmlspecialchars($c['CCCD']) ?></td>
-                    <td><?= htmlspecialchars($c['NgaySinh']) ?></td>
+                    <td><?= $c['NgaySinh'] ? date('d/m/Y', strtotime($c['NgaySinh'])) : '—' ?></td>
                     <td><?= htmlspecialchars($c['GioiTinh'] === 'Nu' ? 'Nữ' : $c['GioiTinh']) ?></td>
                     <td><?= htmlspecialchars($c['TenTruongTHCS'] ?? '') ?></td>
                     <td><?= htmlspecialchars($c['DiemUuTien'] ?? '0.0') ?></td>

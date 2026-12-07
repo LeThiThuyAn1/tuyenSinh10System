@@ -109,6 +109,7 @@ if (isset($_SESSION['flash'])) {
                 <?php elseif ($role === 'SoGDDT'): ?>
                     <a href="index.php?controller=thisinh&action=soSearch" class="nav-item <?= ($_GET['action'] ?? '') === 'soSearch' || ($_GET['action'] ?? '') === 'soView' ? 'active' : '' ?>"><span class="ui-icon icon-users" aria-hidden="true"></span> Tra Cứu Hồ Sơ Thí Sinh</a>
                     <a href="index.php?controller=sogddt&action=index" class="nav-item <?= empty($_GET['action']) || $_GET['action'] === 'index' ? 'active' : '' ?>"><span class="ui-icon icon-building" aria-hidden="true"></span> Tổng Quan Sở GD&ĐT</a>
+                    <a href="index.php?controller=sogddt&action=periods" class="nav-item <?= ($_GET['action'] ?? '') === 'periods' ? 'active' : '' ?>"><span class="ui-icon icon-gear" aria-hidden="true"></span> Thiết lập thời hạn tuyển sinh</a>
                     <a href="index.php?controller=sogddt&action=councils" class="nav-item <?= ($_GET['action'] ?? '') === 'councils' ? 'active' : '' ?>"><span class="ui-icon icon-clipboard" aria-hidden="true"></span> Điểm & Hội Đồng Thi</a>
                     <a href="index.php?controller=sogddt&action=phach" class="nav-item <?= ($_GET['action'] ?? '') === 'phach' ? 'active' : '' ?>"><span class="ui-icon icon-file" aria-hidden="true"></span> Quản Lý Phách</a>
                     <a href="index.php?controller=sogddt&action=admission" class="nav-item <?= ($_GET['action'] ?? '') === 'admission' ? 'active' : '' ?>"><span class="ui-icon icon-gear" aria-hidden="true"></span> Xét Tuyển Tự Động</a>

@@ -631,7 +631,7 @@ $canBatch = $mode === 'input' && !$readOnly;
                             </td>
 
                             <td>
-                                <?= $h($r['ThoiGianDieuChinh'] ?? '—') ?>
+                                <?= !empty($r['ThoiGianDieuChinh']) ? date('d/m/Y H:i', strtotime($r['ThoiGianDieuChinh'])) : '—' ?>
                             </td>
 
                         </tr>

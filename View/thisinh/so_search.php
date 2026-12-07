@@ -38,7 +38,7 @@
     <div class="table-responsive"><table class="table"><thead><tr><th>Mã thí sinh</th><th>Họ tên</th><th>Ngày sinh</th><th>CCCD</th><th>SBD</th><th>Trường THCS</th><th>Trạng thái hồ sơ</th><th></th></tr></thead><tbody>
     <?php if (empty($candidates)): ?><tr><td colspan="8" style="text-align:center;padding:22px;">Không tìm thấy hồ sơ thí sinh phù hợp.</td></tr>
     <?php else: foreach ($candidates as $candidate): ?><tr>
-        <td><?= htmlspecialchars($candidate['MaThiSinh'] ?? '') ?></td><td><strong><?= htmlspecialchars($candidate['HoTen'] ?? '') ?></strong></td><td><?= htmlspecialchars($candidate['NgaySinh'] ?? '') ?></td><td><?= htmlspecialchars($candidate['CCCD'] ?? '') ?></td><td><?= htmlspecialchars($candidate['SoBaoDanh'] ?? '') ?></td><td><?= htmlspecialchars($candidate['TenTruongTHCS'] ?? '') ?></td><td><?= htmlspecialchars($candidate['TrangThaiHoSo'] ?? 'Chưa có hồ sơ') ?></td>
+        <td><?= htmlspecialchars($candidate['MaThiSinh'] ?? '') ?></td><td><strong><?= htmlspecialchars($candidate['HoTen'] ?? '') ?></strong></td><td><?= !empty($candidate['NgaySinh']) ? date('d/m/Y', strtotime($candidate['NgaySinh'])) : '—' ?></td><td><?= htmlspecialchars($candidate['CCCD'] ?? '') ?></td><td><?= htmlspecialchars($candidate['SoBaoDanh'] ?? '') ?></td><td><?= htmlspecialchars($candidate['TenTruongTHCS'] ?? '') ?></td><td><?= htmlspecialchars($candidate['TrangThaiHoSo'] ?? 'Chưa có hồ sơ') ?></td>
         <td><a class="btn btn-primary btn-sm" href="index.php?controller=thisinh&action=soView&id=<?= urlencode($candidate['MaThiSinh']) ?>">Xem hồ sơ</a></td>
     </tr><?php endforeach; endif; ?>
     </tbody></table></div>

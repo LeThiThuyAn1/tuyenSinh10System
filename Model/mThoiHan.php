@@ -3,6 +3,14 @@ require_once("Model/connect.php");
 require_once("Model/mNhatKy.php");
 /** Các thời hạn nghiệp vụ dùng chung bảng DotTuyenSinh hiện có. */
 class MThoiHan {
+    // Lấy thông tin kỳ tuyển sinh để hiển thị, không thay đổi dữ liệu.
+    public function getCycles() {
+        $p = new Connect();
+        $con = $p->connect();
+        if (!$con) return [];
+        return $con->query('SELECT * FROM KyTuyenSinh ORDER BY NamTuyenSinh DESC, MaKy')->fetchAll();
+    }
+
     public function all() {
         $p=new Connect();$con=$p->connect();return $con?$con->query('SELECT * FROM DotTuyenSinh ORDER BY MaKy,MaDot')->fetchAll():[];
     }

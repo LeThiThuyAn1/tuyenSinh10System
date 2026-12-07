@@ -81,7 +81,7 @@
                         ? 'Trạng thái “Đã nhập học” đã được lưu trên hệ thống.'
                         : 'Trạng thái “Không nhập học” đã được lưu trên hệ thống.' ?></p>
                     <?php if (!empty($admission['ThoiGianXacNhan'])): ?>
-                        <small>Thời gian ghi nhận: <?= htmlspecialchars($admission['ThoiGianXacNhan']) ?></small>
+                        <small>Thời gian ghi nhận: <?= date('d/m/Y H:i', strtotime($admission['ThoiGianXacNhan'])) ?></small>
                     <?php endif; ?>
                 </div>
                 <p class="locked-choice-note"><span aria-hidden="true">🔒</span> Lựa chọn đã được ghi nhận. Bạn không thể thay đổi hoặc gửi lại.</p>
