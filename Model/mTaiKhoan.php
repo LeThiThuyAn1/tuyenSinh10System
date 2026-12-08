@@ -17,7 +17,9 @@ class MTaiKhoan {
         $stmt->execute(['u' => $username]);
         $user = $stmt->fetch();
 
-        if (!$user) return null;
+        if (!$user) {
+            return null;
+        }
 
         $hash = $user['MatKhauBam'];
 
@@ -55,9 +57,11 @@ class MTaiKhoan {
             }
             $hash = $user['MatKhauBam'];
         }
-        $isValid = password_verify($password, $hash);
-
-        return $isValid ? $user : null;
+        // So sánh mật khẩu nhập vào với mật khẩu đã băm.
+        if (password_verify($password, $hash)) {
+            return $user;
+        }
+        return null;
     }
 
     public function all() {
@@ -124,59 +128,220 @@ class MTaiKhoan {
     }
 
     public function setAccountStatus($id,$status,$actor) {
-        if (!in_array($status,['KichHoat','BiKhoa'],true)||($id===$actor && $status==='BiKhoa')) return false;
-        $p=new Connect();$con=$p->connect();if (!$con) return false;
+        // Không cho tự khóa tài khoản và chỉ chấp nhận hai trạng thái hợp lệ.
+        $validStatus = in_array($status, ['KichHoat', 'BiKhoa'], true);
+        $selfLock = $id === $actor && $status === 'BiKhoa';
+        if (!$validStatus || $selfLock) {
+            return false;
+        }
+        $p = new Connect();
+        $con = $p->connect();
+        if (!$con) {
+            return false;
+        }
         try {
-            $con->beginTransaction();$admins=$con->query("SELECT MaTaiKhoan FROM TaiKhoan WHERE VaiTro='Admin' AND TrangThai='KichHoat' ORDER BY MaTaiKhoan FOR UPDATE")->fetchAll();
-            $stmt=$con->prepare('SELECT VaiTro,TrangThai FROM TaiKhoan WHERE MaTaiKhoan=:id FOR UPDATE');$stmt->execute(['id'=>$id]);$old=$stmt->fetch();
-            if (!$old || ($old['VaiTro']==='Admin' && $old['TrangThai']==='KichHoat' && $status==='BiKhoa' && count($admins)<=1)) throw new RuntimeException('Không khóa quản trị viên cuối cùng.');
-            $stmt=$con->prepare('UPDATE TaiKhoan SET TrangThai=:status WHERE MaTaiKhoan=:id');$stmt->execute(['status'=>$status,'id'=>$id]);
-            $log=new MNhatKy();$log->log('CapNhatTrangThaiTaiKhoan',$actor,'TaiKhoan',$id,$old['TrangThai'],$status,'Khóa/mở khóa tài khoản');
-            $con->commit();return true;
-        } catch (Exception $e) {if ($con->inTransaction()) $con->rollBack();return false;}
+            $con->beginTransaction();
+            $admins = $con->query("SELECT MaTaiKhoan FROM TaiKhoan WHERE VaiTro='Admin' AND TrangThai='KichHoat' ORDER BY MaTaiKhoan FOR UPDATE")->fetchAll();
+            $stmt = $con->prepare('SELECT VaiTro,TrangThai FROM TaiKhoan WHERE MaTaiKhoan=:id FOR UPDATE');
+            $stmt->execute(['id'=>$id]);
+            $old = $stmt->fetch();
+            if (!$old || ($old['VaiTro']==='Admin' && $old['TrangThai']==='KichHoat' && $status==='BiKhoa' && count($admins)<=1)) {
+                throw new RuntimeException('Không khóa quản trị viên cuối cùng.');
+            }
+            $stmt = $con->prepare('UPDATE TaiKhoan SET TrangThai=:status WHERE MaTaiKhoan=:id');
+            $stmt->execute(['status'=>$status,'id'=>$id]);
+            $log = new MNhatKy();
+            $log->log('CapNhatTrangThaiTaiKhoan',$actor,'TaiKhoan',$id,$old['TrangThai'],$status,'Khóa/mở khóa tài khoản');
+            $con->commit();
+            return true;
+        } catch (Exception $e) {
+            if ($con->inTransaction()) {
+                $con->rollBack();
+            }
+            return false;
+        }
     }
 
     public function accountPage($keyword, $page, $limit = 20, $group = '') {
-        $p=new Connect();$con=$p->connect();if (!$con) return ['rows'=>[],'total'=>0];
-        $where='WHERE TenDangNhap LIKE :q';$params=['q'=>'%'.$keyword.'%'];
-        if ($group==='students') $where.=" AND VaiTro='ThiSinh'";
-        if ($group==='staff') $where.=" AND VaiTro<>'ThiSinh'";
-        $stmt=$con->prepare('SELECT COUNT(*) FROM TaiKhoan '.$where);$stmt->execute($params);$total=(int)$stmt->fetchColumn();
-        $page=max(1,min((int)$page,max(1,(int)ceil($total/$limit))));$offset=($page-1)*$limit;
-        $stmt=$con->prepare('SELECT MaTaiKhoan,TenDangNhap,VaiTro,QuyenTruyCap,TrangThai,NgayCap FROM TaiKhoan '.$where.' ORDER BY TenDangNhap LIMIT '.(int)$limit.' OFFSET '.$offset);$stmt->execute($params);
-        return ['rows'=>$stmt->fetchAll(),'total'=>$total,'page'=>$page,'pages'=>max(1,(int)ceil($total/$limit))];
+        $con = (new Connect())->connect();
+        if (!$con) {
+            return ['rows'=>[], 'total'=>0, 'page'=>1, 'pages'=>1];
+        }
+
+        $where = ' WHERE TenDangNhap LIKE :q';
+        $params = ['q'=>'%'.$keyword.'%'];
+        if ($group === 'students') {
+            $where .= " AND VaiTro='ThiSinh'";
+        } elseif ($group === 'staff') {
+            $where .= " AND VaiTro<>'ThiSinh'";
+        }
+        $stmt = $con->prepare('SELECT COUNT(*) FROM TaiKhoan'.$where);
+        $stmt->execute($params);
+        $total = (int)$stmt->fetchColumn();
+        $limit = max(1, (int)$limit);
+        $pages = max(1, (int)ceil($total / $limit));
+        $page = max(1, min((int)$page, $pages));
+        $offset = ($page - 1) * $limit;
+        $stmt = $con->prepare('SELECT MaTaiKhoan,TenDangNhap,VaiTro,QuyenTruyCap,TrangThai,NgayCap FROM TaiKhoan'.$where.' ORDER BY TenDangNhap LIMIT '.$limit.' OFFSET '.$offset);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll();
+        return ['rows'=>$rows, 'total'=>$total, 'page'=>$page, 'pages'=>$pages];
+    }
+
+    // Vai trò của trường/Sở phải phù hợp với đơn vị công tác.
+    // Vai trò hội đồng được cấp trước; phạm vi dữ liệu có sau khi phân công.
+    private function validUnitRole($con, $unitId, $role) {
+        $types = ['THCS'=>'THCS', 'THPT'=>'THPT', 'SoGDDT'=>'So'];
+        if (!isset($types[$role])) {
+            return true;
+        }
+        $stmt = $con->prepare("SELECT LoaiDonVi FROM DonVi WHERE MaDonVi=? AND TrangThai='HoatDong'");
+        $stmt->execute([$unitId]);
+        return $stmt->fetchColumn() === $types[$role];
+    }
+
+    public function accountScopeLabel($account) {
+        if (in_array($account['VaiTro'], ['Admin','SoGDDT'], true)) {
+            return 'Toàn hệ thống';
+        }
+        if ($account['VaiTro'] === 'ThiSinh') {
+            return 'Hồ sơ cá nhân';
+        }
+        require_once('Model/mQuyen.php');
+        $scope = (new MQuyen())->getScope($account);
+        $con = (new Connect())->connect();
+        if (!$con || !$scope['officer']) {
+            return 'Chưa có phạm vi quản lý';
+        }
+        if (in_array($account['VaiTro'], ['THCS','THPT'], true)) {
+            $stmt = $con->prepare('SELECT TenDonVi FROM DonVi WHERE MaDonVi=?');
+            $stmt->execute([$scope['unit']]);
+            $unitName = $stmt->fetchColumn();
+            if (!$unitName) {
+                return 'Chưa có đơn vị';
+            }
+            return $unitName;
+        }
+        if (in_array($account['VaiTro'], ['ThuKyChamThi','HoiDongCham'], true)) {
+            if (!$scope['bags']) {
+                return 'Chưa có phạm vi bì bài thi';
+            }
+            return count($scope['bags']).' bì bài thi';
+        }
+        if (!$scope['sites']) {
+            return 'Chưa được phân công hội đồng';
+        }
+        $names = [];
+        $stmt = $con->prepare('SELECT TenDiemThi FROM DiemThi WHERE MaDiemThi=?');
+        foreach ($scope['sites'] as $siteId) {
+            $stmt->execute([$siteId]);
+            $name = $stmt->fetchColumn();
+            if ($name) {
+                $names[] = $name;
+            }
+        }
+        $scopeLabel = implode(', ', $names);
+        if (!$scopeLabel) {
+            return 'Chưa có phạm vi quản lý';
+        }
+        return $scopeLabel;
     }
     // UC02: cấp tài khoản cho cán bộ đã có hồ sơ, không tạo lại hồ sơ.
     public function issueStaffAccount($staffId, $username, $role, $actor) {
-        $roles=['THCS','THPT','SoGDDT','ThuKyCoiThi','ThuKyChamThi','ThuKyPhucKhao','HoiDongThi','HoiDongCham','HoiDongPhucKhao'];
-        if (!in_array($role,$roles,true) || !preg_match('/^[a-zA-Z0-9_]{3,30}$/D',$username)) return ['success'=>false,'message'=>'Tên đăng nhập hoặc vai trò không hợp lệ.'];
-        $con=(new Connect())->connect(); if (!$con) return ['success'=>false,'message'=>'Không kết nối được CSDL.'];
+        $roles = ['THCS','THPT','SoGDDT','ThuKyCoiThi','ThuKyChamThi','ThuKyPhucKhao','HoiDongThi','HoiDongCham','HoiDongPhucKhao'];
+        if (!in_array($role,$roles,true) || !preg_match('/^[a-zA-Z0-9_]{3,30}$/D',$username)) {
+            return ['success'=>false,'message'=>'Tên đăng nhập hoặc vai trò không hợp lệ.'];
+        }
+        $con = (new Connect())->connect();
+        if (!$con) {
+            return ['success'=>false,'message'=>'Không kết nối được CSDL.'];
+        }
         try {
             $con->beginTransaction();
-            $q=$con->prepare("SELECT * FROM CanBo WHERE MaCanBo=? FOR UPDATE");$q->execute([$staffId]);$staff=$q->fetch();
-            if (!$staff || !empty($staff['MaTaiKhoan']) || $staff['TrangThai']==='KhongHoatDong') throw new RuntimeException('Cán bộ không đủ điều kiện cấp tài khoản.');
-            $q=$con->prepare('SELECT MaTaiKhoan FROM TaiKhoan WHERE TenDangNhap=?');$q->execute([$username]);if ($q->fetch()) throw new RuntimeException('Tên đăng nhập đã tồn tại.');
-            $id='TK-'.bin2hex(random_bytes(8));$password=bin2hex(random_bytes(6));
-            $ok=$this->create(['MaTaiKhoan'=>$id,'TenDangNhap'=>$username,'MatKhau'=>$password,'VaiTro'=>$role,'QuyenTruyCap'=>'ALL','Email'=>$staff['Email'],'Sdt'=>$staff['Sdt'],'TrangThai'=>'KichHoat']);
-            if (!$ok) throw new RuntimeException('Không tạo được tài khoản.');
-            $q=$con->prepare('UPDATE CanBo SET MaTaiKhoan=? WHERE MaCanBo=?');$q->execute([$id,$staffId]);
+            $q = $con->prepare("SELECT * FROM CanBo WHERE MaCanBo=? FOR UPDATE");
+            $q->execute([$staffId]);
+            $staff = $q->fetch();
+            if (!$staff || !empty($staff['MaTaiKhoan']) || $staff['TrangThai']==='KhongHoatDong') {
+                throw new RuntimeException('Cán bộ không đủ điều kiện cấp tài khoản.');
+            }
+            if (!$this->validUnitRole($con, $staff['MaDonVi'], $role)) {
+                throw new RuntimeException('Vai trò không phù hợp với đơn vị công tác.');
+            }
+            $q = $con->prepare('SELECT MaTaiKhoan FROM TaiKhoan WHERE TenDangNhap=?');
+            $q->execute([$username]);
+            if ($q->fetch()) {
+                throw new RuntimeException('Tên đăng nhập đã tồn tại.');
+            }
+            $id = 'TK-'.bin2hex(random_bytes(8));
+            $password = bin2hex(random_bytes(6));
+            $data = [
+                'MaTaiKhoan' => $id,
+                'TenDangNhap' => $username,
+                'MatKhau' => $password,
+                'VaiTro' => $role,
+                'QuyenTruyCap' => 'ALL',
+                'Email' => $staff['Email'],
+                'Sdt' => $staff['Sdt'],
+                'TrangThai' => 'KichHoat'
+            ];
+            $ok = $this->create($data);
+            if (!$ok) {
+                throw new RuntimeException('Không tạo được tài khoản.');
+            }
+            $q = $con->prepare('UPDATE CanBo SET MaTaiKhoan=? WHERE MaCanBo=?');
+            $q->execute([$id,$staffId]);
             (new MNhatKy())->log('CapTaiKhoan',$actor,'TaiKhoan',$id,null,['TenDangNhap'=>$username,'VaiTro'=>$role,'MaCanBo'=>$staffId],'Cấp tài khoản cán bộ');
-            $con->commit();return ['success'=>true,'message'=>'Đã cấp tài khoản '.$username.'.','password'=>$password];
-        } catch (Exception $e) {if ($con->inTransaction()) $con->rollBack();return ['success'=>false,'message'=>$e instanceof RuntimeException && !($e instanceof PDOException)?$e->getMessage():'Không cấp được tài khoản. Kiểm tra tên đăng nhập bị trùng.'];}
+            $con->commit();
+            return ['success'=>true,'message'=>'Đã cấp tài khoản '.$username.'.','password'=>$password];
+        } catch (Exception $e) {
+            if ($con->inTransaction()) {
+                $con->rollBack();
+            }
+            $message = 'Không cấp được tài khoản. Kiểm tra tên đăng nhập bị trùng.';
+            if ($e instanceof RuntimeException && !($e instanceof PDOException)) {
+                $message = $e->getMessage();
+            }
+            return ['success' => false, 'message' => $message];
+        }
     }
     // Phạm vi thực tế được xác định từ đơn vị/hội đồng trong MQuyen; không nhập quyền tự do.
     public function updateStaffAccountRole($id,$role,$actor) {
-        $roles=['THCS','THPT','SoGDDT','ThuKyCoiThi','ThuKyChamThi','ThuKyPhucKhao','HoiDongThi','HoiDongCham','HoiDongPhucKhao'];
-        if ($id===$actor || !in_array($role,$roles,true)) return false;
-        $con=(new Connect())->connect();if (!$con) return false;
+        $roles = ['THCS','THPT','SoGDDT','ThuKyCoiThi','ThuKyChamThi','ThuKyPhucKhao','HoiDongThi','HoiDongCham','HoiDongPhucKhao'];
+        if ($id===$actor || !in_array($role,$roles,true)) {
+            return false;
+        }
+        $con = (new Connect())->connect();
+        if (!$con) {
+            return false;
+        }
         try {
-            $con->beginTransaction();$q=$con->prepare('SELECT VaiTro FROM TaiKhoan WHERE MaTaiKhoan=? FOR UPDATE');$q->execute([$id]);$old=$q->fetch();
-            if (!$old || in_array($old['VaiTro'],['Admin','ThiSinh'],true)) throw new RuntimeException('Không được đổi vai trò tài khoản này.');
-            $q=$con->prepare('SELECT MaCanBo FROM CanBo WHERE MaTaiKhoan=?');$q->execute([$id]);if (!$q->fetch()) throw new RuntimeException('Tài khoản chưa liên kết cán bộ.');
-            $q=$con->prepare('UPDATE TaiKhoan SET VaiTro=? WHERE MaTaiKhoan=?');$q->execute([$role,$id]);
+            $con->beginTransaction();
+            $q = $con->prepare('SELECT VaiTro FROM TaiKhoan WHERE MaTaiKhoan=? FOR UPDATE');
+            $q->execute([$id]);
+            $old = $q->fetch();
+            if (!$old || in_array($old['VaiTro'],['Admin','ThiSinh'],true)) {
+                throw new RuntimeException('Không được đổi vai trò tài khoản này.');
+            }
+            $q = $con->prepare('SELECT MaCanBo,MaDonVi FROM CanBo WHERE MaTaiKhoan=?');
+            $q->execute([$id]);
+            $staff = $q->fetch();
+            if (!$staff) {
+                throw new RuntimeException('Tài khoản chưa liên kết cán bộ.');
+            }
+            if (!$this->validUnitRole($con, $staff['MaDonVi'], $role)) {
+                throw new RuntimeException('Vai trò không phù hợp với đơn vị công tác.');
+            }
+            $q = $con->prepare('UPDATE TaiKhoan SET VaiTro=? WHERE MaTaiKhoan=?');
+            $q->execute([$role,$id]);
             (new MNhatKy())->log('CapNhatTaiKhoan',$actor,'TaiKhoan',$id,$old,['VaiTro'=>$role],'Cập nhật vai trò tài khoản');
-            $con->commit();return true;
-        } catch (Exception $e) {if ($con->inTransaction()) $con->rollBack();return false;}
+            $con->commit();
+            return true;
+        } catch (Exception $e) {
+            if ($con->inTransaction()) {
+                $con->rollBack();
+            }
+            return false;
+        }
     }
 }
 

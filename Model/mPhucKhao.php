@@ -62,31 +62,57 @@ class MPhucKhao {
     }
 
     public function updateResult($maPhucKhao, $diemMoi, $ghiChu, $maCanBo, $actor = null) {
-        $p = new Connect(); $con = $p->connect();
-        if (!$con || !is_numeric($diemMoi) || $diemMoi < 0 || $diemMoi > 10 || trim($ghiChu) === '') return false;
+        $p = new Connect();
+        $con = $p->connect();
+        if (!$con) {
+            return false;
+        }
+        // Điểm phải nằm trong khoảng 0 đến 10 và có ghi chú.
+        if (!is_numeric($diemMoi) || $diemMoi < 0 || $diemMoi > 10 || trim($ghiChu) === '') {
+            return false;
+        }
         try {
             $ownTransaction = !$con->inTransaction();
-            if ($ownTransaction) $con->beginTransaction();
+            if ($ownTransaction) {
+                $con->beginTransaction();
+            }
             $stmt = $con->prepare("SELECT * FROM PhucKhao WHERE MaPhucKhao=:id AND TrangThai IN ('ChoXuLy','DangCham') FOR UPDATE");
-            $stmt->execute(['id'=>$maPhucKhao]); $appeal=$stmt->fetch();
-            if (!$appeal) throw new RuntimeException('Đơn đã xử lý hoặc không tồn tại.');
+            $stmt->execute(['id'=>$maPhucKhao]);
+            $appeal = $stmt->fetch();
+            if (!$appeal) {
+                throw new RuntimeException('Đơn đã xử lý hoặc không tồn tại.');
+            }
+            $stmt = $con->prepare("SELECT COUNT(*) FROM CanBo WHERE MaCanBo=? AND TrangThai<>'KhongHoatDong'");
+            $stmt->execute([$maCanBo]);
+            if (!$stmt->fetchColumn()) {
+                throw new RuntimeException('Cán bộ xử lý không hợp lệ.');
+            }
             $stmt = $con->prepare("SELECT bt.* FROM BaiThi bt JOIN BiBaiThi b ON bt.MaBi=b.MaBi
                 JOIN HoSoThiSinh hs ON bt.SoBaoDanh=hs.SoBaoDanh
                 WHERE hs.MaThiSinh=:candidate AND b.MaMonThi=:subject FOR UPDATE");
-            $stmt->execute(['candidate'=>$appeal['MaThiSinh'],'subject'=>$appeal['MaMonThi']]); $old=$stmt->fetch();
-            if (!$old || $old['DiemSo'] === null) throw new RuntimeException('Không có điểm thi.');
+            $stmt->execute(['candidate'=>$appeal['MaThiSinh'],'subject'=>$appeal['MaMonThi']]);
+            $old = $stmt->fetch();
+            if (!$old || $old['DiemSo'] === null) {
+                throw new RuntimeException('Không có điểm thi.');
+            }
             $stmt=$con->prepare("UPDATE BaiThi SET DiemSo=:score,TrangThaiNhapDiem='KhopDiem',ThoiGianCapNhat=NOW() WHERE MaBaiThi=:id");
             $stmt->execute(['score'=>$diemMoi,'id'=>$old['MaBaiThi']]);
             $stmt=$con->prepare("UPDATE PhucKhao SET DiemSauPhucKhao=:score,TrangThai='DaCoKetQua',GhiChu=:note,MaCanBo=:officer,ThoiGianNhapKetQua=NOW() WHERE MaPhucKhao=:id");
             $stmt->execute(['score'=>$diemMoi,'note'=>$ghiChu,'officer'=>$maCanBo,'id'=>$maPhucKhao]);
             $stmt=$con->prepare("INSERT INTO LichSuDieuChinhDiem (MaDieuChinh,MaBaiThi,DiemCu,DiemMoi,LyDo,MaTaiKhoan) VALUES (:id,:paper,:old,:new,:reason,:actor)");
             $stmt->execute(['id'=>'DC-'.bin2hex(random_bytes(8)),'paper'=>$old['MaBaiThi'],'old'=>$old['DiemSo'],'new'=>$diemMoi,'reason'=>$ghiChu,'actor'=>$actor]);
-            $pBaiThi=new MBaiThi();$pBaiThi->refreshProgress($appeal['MaMonThi']);
+            $pBaiThi = new MBaiThi();
+            $pBaiThi->refreshProgress($appeal['MaMonThi']);
             $log = new MNhatKy();
             $log->log('CapNhatPhucKhao',$actor,'BaiThi',$old['MaBaiThi'],['Diem'=>$old['DiemSo']],['Diem'=>$diemMoi,'MaPhucKhao'=>$maPhucKhao],$ghiChu);
-            if ($ownTransaction) $con->commit(); return true;
+            if ($ownTransaction) {
+                $con->commit();
+            }
+            return true;
         } catch (Exception $e) {
-            if (!empty($ownTransaction) && $con->inTransaction()) $con->rollBack();
+            if (!empty($ownTransaction) && $con->inTransaction()) {
+                $con->rollBack();
+            }
             return false;
         }
     }

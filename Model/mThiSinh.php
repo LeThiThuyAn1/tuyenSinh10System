@@ -30,18 +30,33 @@ class MThiSinh {
             $params['kw'] = '%' . $filter['Keyword'] . '%';
         }
         $sql .= " ORDER BY hs.SoBaoDanh ASC, ts.HoTen ASC";
-        if (isset($filter['Page'])) $sql .= ' LIMIT 20 OFFSET '.((max(1,(int)$filter['Page'])-1)*20);
+        if (isset($filter['Page'])) {
+            $sql .= ' LIMIT 20 OFFSET '.((max(1,(int)$filter['Page'])-1)*20);
+        }
         $stmt = $con->prepare($sql);
         $stmt->execute($params);
         return $stmt->fetchAll();
     }
 
     public function countCandidates($filter = []) {
-        $p=new Connect();$con=$p->connect();if (!$con) return 0;
-        $sql='SELECT COUNT(DISTINCT ts.MaThiSinh) FROM ThiSinh ts LEFT JOIN HoSoThiSinh hs ON ts.MaThiSinh=hs.MaThiSinh WHERE 1=1';$params=[];
-        if (!empty($filter['MaTruongTHCS'])) {$sql.=' AND hs.MaTruongTHCS=:school';$params['school']=$filter['MaTruongTHCS'];}
-        if (!empty($filter['Keyword'])) {$sql.=' AND (ts.HoTen LIKE :q1 OR ts.CCCD LIKE :q2 OR hs.SoBaoDanh LIKE :q3)';$params['q1']=$params['q2']=$params['q3']='%'.$filter['Keyword'].'%';}
-        $stmt=$con->prepare($sql);$stmt->execute($params);return (int)$stmt->fetchColumn();
+        $p=new Connect();
+        $con=$p->connect();
+        if (!$con) {
+            return 0;
+        }
+        $sql='SELECT COUNT(DISTINCT ts.MaThiSinh) FROM ThiSinh ts LEFT JOIN HoSoThiSinh hs ON ts.MaThiSinh=hs.MaThiSinh WHERE 1=1';
+        $params=[];
+        if (!empty($filter['MaTruongTHCS'])) {
+            $sql.=' AND hs.MaTruongTHCS=:school';
+            $params['school']=$filter['MaTruongTHCS'];
+        }
+        if (!empty($filter['Keyword'])) {
+            $sql.=' AND (ts.HoTen LIKE :q1 OR ts.CCCD LIKE :q2 OR hs.SoBaoDanh LIKE :q3)';
+            $params['q1']=$params['q2']=$params['q3']='%'.$filter['Keyword'].'%';
+        }
+        $stmt=$con->prepare($sql);
+        $stmt->execute($params);
+        return (int)$stmt->fetchColumn();
     }
 
     public function find($id) {
@@ -85,7 +100,13 @@ class MThiSinh {
     }
 
     public function create($tsData, $hsData, $wishes = []) {
-        if ($wishes) {require_once("Model/mThoiHan.php");$period=new MThoiHan();if(!$period->isOpen('HAN-NV'))return false;}
+        if ($wishes) {
+            require_once("Model/mThoiHan.php");
+            $period=new MThoiHan();
+            if(!$period->isOpen('HAN-NV')) {
+                return false;
+            }
+        }
         $pTaiKhoan = new MTaiKhoan();
         $p = new Connect();
         $con = $p->connect();
@@ -194,7 +215,45 @@ class MThiSinh {
         if (!$con) {
             return false;
         }
-        $stmt = $con->prepare("DELETE FROM ThiSinh WHERE MaThiSinh = :id");
-        return $stmt->execute(['id' => $maThiSinh]);
+        try {
+            $con->beginTransaction();
+            $stmt = $con->prepare('SELECT ts.MaTaiKhoan, hs.MaHoSo, hs.SoBaoDanh, hs.MaPhongThi FROM ThiSinh ts JOIN HoSoThiSinh hs ON ts.MaThiSinh=hs.MaThiSinh WHERE ts.MaThiSinh=? FOR UPDATE');
+            $stmt->execute([$maThiSinh]);
+            $profile = $stmt->fetch();
+            if (!$profile || !empty($profile['MaPhongThi'])) {
+                throw new RuntimeException('Hồ sơ đã được bố trí thi hoặc không tồn tại.');
+            }
+            // Không xóa hồ sơ đã có dữ liệu nghiệp vụ để tránh xóa dây chuyền.
+            foreach (['NguyenVong', 'PhucKhao', 'KetQuaXetTuyen', 'XacNhanNhapHoc'] as $table) {
+                $stmt = $con->prepare("SELECT COUNT(*) FROM $table WHERE MaThiSinh=?");
+                $stmt->execute([$maThiSinh]);
+                if ($stmt->fetchColumn() > 0) {
+                    throw new RuntimeException('Hồ sơ đang được sử dụng.');
+                }
+            }
+            $stmt = $con->prepare('SELECT COUNT(*) FROM BaiThi WHERE SoBaoDanh=?');
+            $stmt->execute([$profile['SoBaoDanh']]);
+            if ($stmt->fetchColumn() > 0) {
+                throw new RuntimeException('Hồ sơ đã có bài thi.');
+            }
+            $stmt = $con->prepare('SELECT COUNT(*) FROM YeuCauChinhSuaHoSo WHERE MaHoSo=?');
+            $stmt->execute([$profile['MaHoSo']]);
+            if ($stmt->fetchColumn() > 0) {
+                throw new RuntimeException('Hồ sơ có yêu cầu chỉnh sửa.');
+            }
+            $stmt = $con->prepare('DELETE FROM ThiSinh WHERE MaThiSinh=?');
+            $stmt->execute([$maThiSinh]);
+            if (!empty($profile['MaTaiKhoan'])) {
+                $stmt = $con->prepare("UPDATE TaiKhoan SET TrangThai='BiKhoa' WHERE MaTaiKhoan=? AND VaiTro='ThiSinh'");
+                $stmt->execute([$profile['MaTaiKhoan']]);
+            }
+            $con->commit();
+            return true;
+        } catch (Exception $e) {
+            if ($con->inTransaction()) {
+                $con->rollBack();
+            }
+            return false;
+        }
     }
 }

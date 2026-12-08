@@ -10,18 +10,41 @@ class CExcel extends CBase {
         if ($kind==='wishes' && $user['VaiTro']==='THCS') $formats[$kind]['page']=['thcs','index'];
         return [$kind,$formats[$kind]];
     }
+    // Chỉ nhập điểm khi bì đã đánh phách và môn chưa khóa.
+    private function checkScoreBag($bagId) {
+        if ($bagId === '') {
+            $this->setFlash('danger', 'Vui lòng chọn bì bài thi trước khi nhập điểm Excel.');
+            $this->redirect('chamthi', 'index');
+        }
+        $this->requireBagScope($_SESSION['user'], $bagId);
+        require_once("Model/mBaiThi.php");
+        $pBaiThi = new MBaiThi();
+        foreach ($pBaiThi->getAllBags() as $bag) {
+            if ($bag['MaBi'] !== $bagId) {
+                continue;
+            }
+            foreach ($pBaiThi->getAllSubjects() as $subject) {
+                if ($subject['MaMonThi'] === $bag['MaMonThi'] &&
+                    $bag['TrangThaiPhach'] === 'DaDanhPhach' &&
+                    $subject['TrangThaiKhoaDiem'] !== 'DaKhoa') {
+                    return;
+                }
+            }
+        }
+        $this->setFlash('danger', 'Bì chưa đánh phách, không tồn tại hoặc môn đã khóa điểm.');
+        $this->redirect('chamthi', 'index');
+    }
+
 public function downloadTemplate() {
     [$kind, $format] = $this->format();
 
     $excel = new MExcel();
 
     // Tạo mẫu nhập điểm theo bì bài thi
-    if ($kind === 'scores' && !empty($_GET['bag_id'])) {
+    if ($kind === 'scores') {
 
-        $bagId = $_GET['bag_id'];
-
-        // Kiểm tra quyền quản lý bì bài thi
-        $this->requireBagScope($_SESSION['user'], $bagId);
+        $bagId = $_GET['bag_id'] ?? '';
+        $this->checkScoreBag($bagId);
 
         require_once("Model/mBaiThi.php");
 
@@ -69,7 +92,13 @@ public function downloadTemplate() {
         [$kind,$format]=$this->format();
         [$controller,$action]=$format['page'];
         $params=[];$bag=null;
-        if($kind==='scores' && !empty($_POST['bag_id'])){$bag=$_POST['bag_id'];$this->requireBagScope($_SESSION['user'],$bag);$action='scores';$params=['bag_id'=>$bag,'mode'=>'input'];}
+        if ($kind === 'schedules') $params = ['tab' => 'schedules'];
+        if ($kind === 'scores') {
+            $bag = $_POST['bag_id'] ?? '';
+            $this->checkScoreBag($bag);
+            $action = 'scores';
+            $params = ['bag_id'=>$bag, 'mode'=>'input'];
+        }
         if ($_SERVER['REQUEST_METHOD']!=='POST') $this->redirect($controller,$action,$params);
         $token=$_POST['excel_token'] ?? '';
         if (!is_string($token) || empty($_SESSION['excel_token']) || !hash_equals($_SESSION['excel_token'],$token)) {

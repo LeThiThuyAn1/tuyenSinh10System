@@ -100,6 +100,15 @@ $canBatch = $mode === 'input' && !$readOnly;
 ?>
 
 <style>
+    .score-search-field { position: relative; max-width: 100%; }
+    .score-search-field .ui-icon {
+        position: absolute; left: 12px; top: 50%;
+        transform: translateY(-50%); color: #94a3b8;
+        pointer-events: none;
+    }
+    .score-search-field .form-control { padding-left: 34px; min-height: 38px; }
+    .score-search .btn { min-height: 38px; }
+
     /* Đường dẫn quay lại */
     .score-back {
         display: inline-flex;
@@ -342,7 +351,7 @@ $canBatch = $mode === 'input' && !$readOnly;
     /* Nút điều chỉnh và bổ sung vòng 3 */
     .score-action {
         color: #5144d5 !important;
-        border: 1px solid #5144d5 !important;
+        border: none !important;
         background: transparent;
         font-size: 12px;
         white-space: nowrap;
@@ -350,7 +359,8 @@ $canBatch = $mode === 'input' && !$readOnly;
     }
 
     .score-action:hover {
-        background: #f1efff;
+        background: transparent;
+        text-decoration: underline;
     }
 
     /* Phân trang */
@@ -586,6 +596,44 @@ $canBatch = $mode === 'input' && !$readOnly;
 
     </div>
 
+        <!-- TÌM KIẾM MÃ PHÁCH -->
+        <form method="get"
+              action="index.php"
+              class="score-search" id="scoreSearch">
+
+            <input type="hidden"
+                   name="controller"
+                   value="chamthi">
+
+            <input type="hidden"
+                   name="action"
+                   value="scores">
+
+            <input type="hidden"
+                   name="bag_id"
+                   value="<?= $h($bag['MaBi']) ?>">
+
+            <input type="hidden"
+                   name="mode"
+                   value="<?= $h($mode) ?>">
+
+            <div class="score-search-field">
+            <span class="ui-icon icon-search" aria-hidden="true"></span>
+            <input class="form-control"
+                   name="phach_q"
+                   placeholder="Nhập mã phách..."
+                   value="<?= $h($keyword) ?>" aria-label="Nhập mã phách">
+            </div>
+
+            <button class="btn btn-outline"
+                    type="submit">
+                Tìm kiếm
+            </button>
+
+
+
+        </form>
+
     <?php if ($mode === 'history'): ?>
 
         <!-- LỊCH SỬ ĐIỀU CHỈNH -->
@@ -642,7 +690,7 @@ $canBatch = $mode === 'input' && !$readOnly;
 
                         <tr>
                             <td colspan="6" class="score-empty">
-                                Chưa có lịch sử điều chỉnh điểm.
+                                <?= $keyword !== '' ? 'Không tìm thấy lịch sử phù hợp.' : 'Chưa có lịch sử điều chỉnh điểm.' ?>
                             </td>
                         </tr>
 
@@ -655,41 +703,6 @@ $canBatch = $mode === 'input' && !$readOnly;
         </div>
 
     <?php else: ?>
-
-        <!-- TÌM KIẾM MÃ PHÁCH -->
-        <form method="get"
-              action="index.php"
-              class="score-search" id="scoreSearch">
-
-            <input type="hidden"
-                   name="controller"
-                   value="chamthi">
-
-            <input type="hidden"
-                   name="action"
-                   value="scores">
-
-            <input type="hidden"
-                   name="bag_id"
-                   value="<?= $h($bag['MaBi']) ?>">
-
-            <input type="hidden"
-                   name="mode"
-                   value="<?= $h($mode) ?>">
-
-            <input class="form-control"
-                   name="phach_q"
-                   placeholder="Nhập mã phách..."
-                   value="<?= $h($keyword) ?>">
-
-            <button class="btn btn-outline"
-                    type="submit">
-                Tìm kiếm
-            </button>
-
-
-
-        </form>
 
         <!-- HƯỚNG DẪN -->
         <?php if ($canBatch): ?>
@@ -882,6 +895,7 @@ $canBatch = $mode === 'input' && !$readOnly;
                                                 ])) ?>"
                                                 onclick="editScore(this)">
 
+                                            <span class="ui-icon icon-edit" aria-hidden="true"></span>
                                             <?= $mode === 'input'
                                                 ? 'Bổ sung vòng 3'
                                                 : 'Điều chỉnh' ?>

@@ -1,23 +1,87 @@
 <?php if (($_GET['section'] ?? '') === 'accounts'): ?>
 <?php
 $accountGroup=$accountGroup??'staff';
-$eligibleStaff=array_filter($staffList,static function($staff){return empty($staff['MaTaiKhoan']) && ($staff['TrangThai']??'')!=='KhongHoatDong';});
+$eligibleStaff = [];
+foreach ($staffList as $staff) {
+    if (empty($staff['MaTaiKhoan']) && ($staff['TrangThai'] ?? '') !== 'KhongHoatDong') {
+        $eligibleStaff[] = $staff;
+    }
+}
 $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyChamThi']='Thư ký HĐ chấm thi';
 ?>
-<div class="card"><div class="card-header"><h3 class="card-title">Quản lý tài khoản</h3><?php if($accountGroup==='staff'): ?><button type="button" class="btn btn-primary btn-sm" onclick="openModal('modalIssueAccount')">+ Cấp tài khoản</button><?php endif; ?></div>
+<style>
+    .account-issue-btn {
+        min-height: 40px;
+        padding: 10px 18px;
+        font-size: 14px;
+        font-weight: 600;
+        border-radius: 8px;
+    }
+    .account-tabs {
+        display: flex;
+        gap: 24px;
+        flex-wrap: wrap;
+        border-bottom: 1px solid #e5e7eb;
+        margin: 16px 0;
+    }
+    .account-tab {
+        padding: 10px 0;
+        border-bottom: 3px solid transparent;
+        color: #64748b;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+    }
+    .account-tab.active, .account-tab:hover { color: #5144d5; }
+    .account-tab.active { border-bottom-color: #5144d5; }
+    .account-search { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+    .account-search-field { position: relative; flex: 1 1 220px; max-width: 340px; }
+    .account-search-field .form-control { width: 100%; padding-left: 36px; box-sizing: border-box; min-height: 40px; }
+    .account-search-field .ui-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #94a3b8; pointer-events: none; }
+    .account-search .btn { min-height: 40px; }
+    .account-actions {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: nowrap;
+        white-space: nowrap;
+    }
+    .account-actions form { margin: 0; display: inline-flex; }
+    .account-actions .btn {
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+        padding: 4px 0;
+        font-size: 13px;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+    .account-actions .btn:hover { background: transparent; text-decoration: underline; }
+    .account-actions .account-edit { color: #5144d5; }
+    .account-actions .account-reset { color: #475569; }
+    .account-actions .account-lock { color: #dc2626; }
+    .account-actions .account-unlock { color: #15803d; }
+    .account-pagination { margin-top: 14px; font-size: 13px; color: #64748b; }
+</style>
+<div class="card"><div class="card-header"><h3 class="card-title">Danh sách tài khoản</h3><?php if($accountGroup==='staff'): ?><button type="button" class="btn btn-primary account-issue-btn" onclick="openModal('modalIssueAccount')">+ Cấp tài khoản</button><?php endif; ?></div>
 <?php if (!empty($_SESSION['new_password_once'])): ?><p class="alert alert-success" style="position:static;">Mật khẩu mới: <strong><?= htmlspecialchars($_SESSION['new_password_once']) ?></strong> — Ghi lại để bàn giao cho người dùng.</p><?php unset($_SESSION['new_password_once']); endif; ?>
-<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
-<?php foreach(['staff'=>'Cán bộ sử dụng hệ thống','students'=>'Thí sinh/Phụ huynh'] as $key=>$label): ?><a class="btn <?= $accountGroup===$key?'btn-primary':'btn-outline' ?> btn-sm" href="index.php?controller=admin&action=users&section=accounts&account_group=<?= $key ?>"><?= $label ?></a><?php endforeach; ?>
+<div class="account-tabs">
+<?php foreach(['staff'=>'Cán bộ sử dụng hệ thống','students'=>'Thí sinh/Phụ huynh'] as $key=>$label): ?><a class="account-tab <?= $accountGroup===$key?'active':'' ?>" href="index.php?controller=admin&action=users&section=accounts&account_group=<?= $key ?>"><?= $label ?></a><?php endforeach; ?>
 </div>
-<form method="get" action="index.php" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0;"><input type="hidden" name="controller" value="admin"><input type="hidden" name="action" value="users"><input type="hidden" name="section" value="accounts"><input type="hidden" name="account_group" value="<?= $accountGroup ?>"><input class="form-control" style="max-width:340px;" name="account_q" value="<?= htmlspecialchars($_GET['account_q']??'') ?>" placeholder="Tìm tên đăng nhập"><button class="btn btn-outline" type="submit">Tìm tài khoản</button></form>
-<div class="table-responsive"><table class="table"><thead><tr><th>Tên đăng nhập</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
-<?php foreach($accounts['rows'] as $account): ?><tr><td><?= htmlspecialchars($account['TenDangNhap']) ?></td><td><?= htmlspecialchars($roleOptions[$account['VaiTro']]??($account['VaiTro']==='ThiSinh'?'Thí sinh':$account['VaiTro'])) ?></td><td><span class="badge <?= $account['TrangThai']==='KichHoat'?'badge-success':'badge-danger' ?>"><?= htmlspecialchars(['KichHoat'=>'Đang hoạt động','BiKhoa'=>'Đã khóa'][$account['TrangThai']]??$account['TrangThai']) ?></span></td><td><div style="display:flex;gap:8px;flex-wrap:wrap;">
-<?php if($accountGroup==='staff' && $account['VaiTro']!=='Admin'): ?><button type="button" class="btn btn-outline btn-sm" onclick='editAccount(<?= htmlspecialchars(json_encode($account,JSON_UNESCAPED_UNICODE),ENT_QUOTES) ?>)'>Cập nhật thông tin</button><?php endif; ?>
-<form method="post" action="index.php?controller=admin&action=resetPassword" onsubmit="return confirm('Đặt lại mật khẩu tài khoản này?')"><input type="hidden" name="account_id" value="<?= htmlspecialchars($account['MaTaiKhoan']) ?>"><input type="hidden" name="account_group" value="<?= $accountGroup ?>"><button class="btn btn-outline btn-sm" type="submit">Đặt lại mật khẩu</button></form>
-<?php if($account['MaTaiKhoan']!==$_SESSION['user']['MaTaiKhoan']): ?><form method="post" action="index.php?controller=admin&action=setAccountStatus" onsubmit="return confirm('Thay đổi trạng thái tài khoản?')"><input type="hidden" name="account_id" value="<?= htmlspecialchars($account['MaTaiKhoan']) ?>"><input type="hidden" name="account_group" value="<?= $accountGroup ?>"><input type="hidden" name="status" value="<?= $account['TrangThai']==='KichHoat'?'BiKhoa':'KichHoat' ?>"><button class="btn btn-outline btn-sm" type="submit"><?= $account['TrangThai']==='KichHoat'?'Khóa tài khoản':'Mở khóa' ?></button></form><?php endif; ?>
+<form method="get" action="index.php" class="account-search"><input type="hidden" name="controller" value="admin"><input type="hidden" name="action" value="users"><input type="hidden" name="section" value="accounts"><input type="hidden" name="account_group" value="<?= $accountGroup ?>"><div class="account-search-field"><span class="ui-icon icon-search" aria-hidden="true"></span><input class="form-control" name="account_q" value="<?= htmlspecialchars($_GET['account_q']??'') ?>" placeholder="Tìm tên đăng nhập" aria-label="Tìm tên đăng nhập"></div><button class="btn btn-outline" type="submit">Tìm kiếm</button></form>
+<div class="table-responsive"><table class="table"><thead><tr><th>Tên đăng nhập</th><th>Vai trò</th><th>Phạm vi quản lý</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+<?php foreach($accounts['rows'] as $account): ?><tr><td><?= htmlspecialchars($account['TenDangNhap']) ?></td><td><?= htmlspecialchars($roleOptions[$account['VaiTro']]??($account['VaiTro']==='ThiSinh'?'Thí sinh':$account['VaiTro'])) ?></td><td><?= htmlspecialchars($account['PhamVi'] ?? '') ?></td><td style="white-space:nowrap;"><span class="badge <?= $account['TrangThai']==='KichHoat'?'badge-success':'badge-danger' ?>"><?= htmlspecialchars(['KichHoat'=>'Đang hoạt động','BiKhoa'=>'Đã khóa'][$account['TrangThai']]??$account['TrangThai']) ?></span></td><td><div class="account-actions">
+<?php if($accountGroup==='staff' && $account['VaiTro']!=='Admin'): ?><button type="button" class="btn account-edit" onclick='editAccount(<?= htmlspecialchars(json_encode($account,JSON_UNESCAPED_UNICODE),ENT_QUOTES) ?>)'><span class="ui-icon icon-edit" aria-hidden="true"></span> Cập nhật</button><?php endif; ?>
+<?php if ($account['VaiTro'] !== 'Admin' && $account['MaTaiKhoan'] !== $_SESSION['user']['MaTaiKhoan']): ?>
+<button type="button" class="btn account-reset" data-id="<?= htmlspecialchars($account['MaTaiKhoan'], ENT_QUOTES) ?>" data-username="<?= htmlspecialchars($account['TenDangNhap'], ENT_QUOTES) ?>" onclick="confirmResetPassword(this)"><span class="ui-icon icon-key" aria-hidden="true"></span> Đặt lại mật khẩu</button>
+<?php endif; ?>
+<?php if($account['VaiTro'] !== 'Admin' && $account['MaTaiKhoan']!==$_SESSION['user']['MaTaiKhoan']): ?><form method="post" action="index.php?controller=admin&action=setAccountStatus" onsubmit="return confirm('Thay đổi trạng thái tài khoản?')"><input type="hidden" name="account_id" value="<?= htmlspecialchars($account['MaTaiKhoan']) ?>"><input type="hidden" name="account_group" value="<?= $accountGroup ?>"><input type="hidden" name="status" value="<?= $account['TrangThai']==='KichHoat'?'BiKhoa':'KichHoat' ?>"><button class="btn <?= $account['TrangThai']==='KichHoat'?'account-lock':'account-unlock' ?>" type="submit"><span class="ui-icon <?= $account['TrangThai']==='KichHoat'?'icon-lock':'icon-check' ?>" aria-hidden="true"></span> <?= $account['TrangThai']==='KichHoat'?'Khóa':'Mở khóa' ?></button></form><?php endif; ?>
+<?php if ($account['VaiTro'] === 'Admin'): ?><span style="color:#94a3b8">—</span><?php endif; ?>
 </div></td></tr><?php endforeach; ?>
-<?php if(empty($accounts['rows'])): ?><tr><td colspan="4" style="text-align:center">Không tìm thấy tài khoản.</td></tr><?php endif; ?>
-</tbody></table></div><p>Tổng <?= (int)$accounts['total'] ?> tài khoản — Trang <?= (int)($accounts['page']??1) ?>/<?= (int)($accounts['pages']??1) ?></p>
+<?php if(empty($accounts['rows'])): ?><tr><td colspan="5" style="text-align:center">Không tìm thấy tài khoản.</td></tr><?php endif; ?>
+</tbody></table></div><p class="account-pagination">Tổng <?= (int)$accounts['total'] ?> tài khoản — Trang <?= (int)($accounts['page']??1) ?>/<?= (int)($accounts['pages']??1) ?></p>
 <?php foreach([-1=>'Trang trước',1=>'Trang sau'] as $step=>$label): $page=($accounts['page']??1)+$step;if($page<1||$page>($accounts['pages']??1))continue; ?><a class="btn btn-outline btn-sm" href="index.php?<?= htmlspecialchars(http_build_query(['controller'=>'admin','action'=>'users','section'=>'accounts','account_group'=>$accountGroup,'account_q'=>$_GET['account_q']??'','account_page'=>$page])) ?>"><?= $label ?></a><?php endforeach; ?></div>
 <div id="modalIssueAccount" class="modal-overlay"><div class="modal-content"><div class="modal-header"><h4>Cấp tài khoản cho cán bộ</h4><button type="button" class="modal-close" onclick="closeModal('modalIssueAccount')">&times;</button></div>
 <?php if (!$eligibleStaff): ?><p>Không có cán bộ đang hoạt động và chưa được cấp tài khoản.</p><div class="modal-footer"><button class="btn btn-outline" type="button" onclick="closeModal('modalIssueAccount')">Đóng</button></div><?php else: ?>
@@ -26,8 +90,86 @@ $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyCha
 <div class="form-group"><label class="form-label">Tên đăng nhập (*)</label><input class="form-control" name="username" required minlength="3" maxlength="30" pattern="[a-zA-Z0-9_]+"></div>
 <div class="form-group"><label class="form-label">Vai trò (*)</label><select name="role" class="form-control" required><option value="">Chọn vai trò</option><?php foreach($accountRoles as $key=>$label): ?><option value="<?= htmlspecialchars($key) ?>"><?= htmlspecialchars($label) ?></option><?php endforeach; ?></select></div>
 <p style="color:#64748b;font-size:13px">Phạm vi truy cập được xác định theo đơn vị và hội đồng của cán bộ. Hệ thống tạo mật khẩu ban đầu tự động.</p><div class="modal-footer"><button type="button" class="btn btn-outline" onclick="closeModal('modalIssueAccount')">Hủy bỏ</button><button type="submit" class="btn btn-primary">Xác nhận cấp tài khoản</button></div></form><?php endif; ?></div></div>
-<div id="modalEditAccount" class="modal-overlay"><div class="modal-content"><div class="modal-header"><h4>Cập nhật thông tin tài khoản</h4><button type="button" class="modal-close" onclick="closeModal('modalEditAccount')">&times;</button></div><form method="post" id="editAccountForm" action="index.php?controller=admin&action=assignRole"><input type="hidden" name="account_mode" value="update"><input type="hidden" name="account_id"><div class="form-group"><label class="form-label">Tên đăng nhập</label><input class="form-control" name="display_username" readonly></div><div class="form-group"><label class="form-label">Vai trò (*)</label><select name="role" class="form-control" required><?php foreach($accountRoles as $key=>$label): ?><option value="<?= htmlspecialchars($key) ?>"><?= htmlspecialchars($label) ?></option><?php endforeach; ?></select></div><p style="color:#64748b;font-size:13px">Phạm vi truy cập được xác định theo đơn vị và hội đồng của cán bộ.</p><div class="modal-footer"><button type="button" class="btn btn-outline" onclick="closeModal('modalEditAccount')">Hủy bỏ</button><button type="submit" class="btn btn-primary">Lưu thay đổi</button></div></form></div></div>
-<script>function editAccount(a){const f=document.getElementById('editAccountForm');f.elements.account_id.value=a.MaTaiKhoan;f.elements.display_username.value=a.TenDangNhap;f.elements.role.value=a.VaiTro;openModal('modalEditAccount');}</script>
+<div id="modalEditAccount" class="modal-overlay"><div class="modal-content"><div class="modal-header"><h4>Cập nhật thông tin tài khoản</h4><button type="button" class="modal-close" onclick="closeModal('modalEditAccount')">&times;</button></div><form method="post" id="editAccountForm" action="index.php?controller=admin&action=assignRole"><input type="hidden" name="account_mode" value="update"><input type="hidden" name="account_id"><div class="form-group"><label class="form-label">Tên đăng nhập</label><input class="form-control" name="display_username" readonly></div><div class="form-group"><label class="form-label">Vai trò (*)</label><select name="role" class="form-control" required><?php foreach($accountRoles as $key=>$label): ?><option value="<?= htmlspecialchars($key) ?>"><?= htmlspecialchars($label) ?></option><?php endforeach; ?></select></div><div class="form-group"><label class="form-label">Phạm vi quản lý hiện tại</label><input class="form-control" name="display_scope" readonly></div><p style="color:#64748b;font-size:13px">Phạm vi truy cập được xác định theo đơn vị và hội đồng của cán bộ.</p><div class="modal-footer"><button type="button" class="btn btn-outline" onclick="closeModal('modalEditAccount')">Hủy bỏ</button><button type="submit" class="btn btn-primary">Lưu thay đổi</button></div></form></div></div>
+<div id="modalResetPassword" class="modal-overlay">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h4>Đặt lại mật khẩu</h4>
+            <button type="button" class="modal-close" onclick="closeModal('modalResetPassword')">&times;</button>
+        </div>
+        <form method="post" action="index.php?controller=admin&action=resetPassword">
+            <input type="hidden" name="account_id" id="resetAccountId">
+            <input type="hidden" name="account_group" value="<?= htmlspecialchars($accountGroup) ?>">
+            <p>Bạn có chắc chắn muốn đặt lại mật khẩu cho tài khoản <strong id="resetAccountName"></strong> không?</p>
+            <p style="color:#64748b;font-size:13px">Mật khẩu cũ sẽ không còn hiệu lực sau khi xác nhận.</p>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal('modalResetPassword')">Hủy bỏ</button>
+                <button type="submit" class="btn btn-primary">Xác nhận</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php
+$resetResult = $_SESSION['reset_password_result'] ?? null;
+unset($_SESSION['reset_password_result']);
+?>
+<?php if ($resetResult): ?>
+<div id="modalResetResult" class="modal-overlay active">
+    <div class="modal-content">
+        <div class="modal-header"><h4>Đặt lại mật khẩu thành công</h4></div>
+        <div class="form-group">
+            <label class="form-label">Tên đăng nhập</label>
+            <input class="form-control" value="<?= htmlspecialchars($resetResult['username'], ENT_QUOTES) ?>" readonly>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="resetNewPassword">Mật khẩu mới</label>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <input class="form-control" id="resetNewPassword" value="<?= htmlspecialchars($resetResult['password'], ENT_QUOTES) ?>" readonly>
+                <button type="button" class="btn btn-outline" style="white-space:nowrap" onclick="copyResetPassword()">Sao chép</button>
+            </div>
+            <p id="resetCopyMessage" role="status" style="font-size:13px;color:#64748b"></p>
+        </div>
+        <p style="color:#64748b;font-size:13px">Vui lòng sao chép mật khẩu để bàn giao an toàn cho người dùng. Mật khẩu chỉ hiển thị một lần.</p>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-primary" onclick="finishResetPassword()">Hoàn tất</button>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+<script>
+function confirmResetPassword(button) {
+    document.getElementById('resetAccountId').value = button.dataset.id;
+    document.getElementById('resetAccountName').textContent = button.dataset.username;
+    openModal('modalResetPassword');
+}
+
+async function copyResetPassword() {
+    const field = document.getElementById('resetNewPassword');
+    const message = document.getElementById('resetCopyMessage');
+    try {
+        await navigator.clipboard.writeText(field.value);
+        message.textContent = 'Đã sao chép mật khẩu.';
+    } catch (error) {
+        field.select();
+        message.textContent = 'Nhấn Ctrl+C để sao chép mật khẩu.';
+    }
+}
+
+function finishResetPassword() {
+    document.getElementById('resetNewPassword').value = '';
+    document.getElementById('modalResetResult').remove();
+}
+</script>
+<script>
+function editAccount(account) {
+    const form = document.getElementById('editAccountForm');
+    form.elements.account_id.value = account.MaTaiKhoan;
+    form.elements.display_username.value = account.TenDangNhap;
+    form.elements.display_scope.value = account.PhamVi || '';
+    form.elements.role.value = account.VaiTro;
+    openModal('modalEditAccount');
+}
+</script>
 
 <?php else: ?>
 <div class="card">
