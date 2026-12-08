@@ -40,20 +40,27 @@ class CSoGddt extends CBase {
     }
 
     public function councils() {
-        $pCoiThi = new MCoiThi();
         $this->requireAuth(['SoGDDT', 'Admin']);
+        $pCoiThi = new MCoiThi();
+        $pCanBo = new MCanBo();
         $sites = $pCoiThi->getAllSites();
         $councils = $pCoiThi->getAllCouncils();
         $rooms = $pCoiThi->getAllRooms();
-
-        $pChamThi=new MChamThi(); $pBaiThi=new MBaiThi(); $pCanBo=new MCanBo();
+        $officers = [];
+        $allOfficers = $pCanBo->all();
+        foreach ($allOfficers as $officer) {
+            if ($officer['TrangThai'] !== 'KhongHoatDong') {
+                $officers[] = $officer;
+            }
+        }
         $this->render('councils', [
-            'gradingAssignments'=>$pChamThi->all(), 'gradingBags'=>$pBaiThi->getAllBags(),
-            'gradingOfficers'=>$pCanBo->all(), 'councilMembers'=>$pCoiThi->councilMembers(),
-            'title' => 'Thành Lập Điểm Thi & Hội Đồng Thi',
+            'title' => 'Thành lập điểm thi & hội đồng thi',
             'sites' => $sites,
             'councils' => $councils,
-            'rooms' => $rooms
+            'rooms' => $rooms,
+            'gradingOfficers' => $officers,
+            'allOfficers' => $allOfficers,
+            'councilMembers' => $pCoiThi->councilMembers()
         ]);
     }
 
@@ -68,44 +75,163 @@ class CSoGddt extends CBase {
     public function periods() {
         $this->requireAuth(['SoGDDT', 'Admin']);
         $pThoiHan = new MThoiHan();
+        $pCoiThi = new MCoiThi();
+        $pBaiThi = new MBaiThi();
         $this->render('periods', [
-            'title' => 'Thiết lập thời hạn tuyển sinh',
+            'title' => 'Thiết lập kỳ tuyển sinh',
             'cycles' => $pThoiHan->getCycles(),
-            'periods' => $pThoiHan->all()
+            'periods' => $pThoiHan->all(),
+            'schedules' => $pCoiThi->getAllSchedules(),
+            'subjects' => $pBaiThi->getAllSubjects(),
+            'usedSchedules' => $pThoiHan->usedSchedules()
         ]);
     }
 
     public function updatePeriod() {
-        $user=$this->requireAuth(['SoGDDT','Admin']);$p=new MThoiHan();$ok=$p->update($_POST['period_id']??'',$_POST['start']??'',$_POST['end']??'',$_POST['status']??'',$user['MaTaiKhoan']);
-        $this->setFlash($ok?'success':'danger',$ok?'Đã lưu thời hạn.':'Ngày bắt đầu/kết thúc hoặc trạng thái không hợp lệ.');$this->redirect('sogddt','periods');
+        $user = $this->requireAuth(['SoGDDT', 'Admin']);
+        $pThoiHan = new MThoiHan();
+        $ok = $pThoiHan->update($_POST['period_id'] ?? '', $_POST['start'] ?? '',
+            $_POST['end'] ?? '', $_POST['status'] ?? '', $user['MaTaiKhoan']);
+        if ($ok) {
+            $this->setFlash('success', 'Đã lưu thời hạn.');
+        } else {
+            $this->setFlash('danger', 'Ngày bắt đầu/kết thúc hoặc trạng thái không hợp lệ.');
+        }
+        $this->redirect('sogddt', 'periods');
+    }
+
+    public function saveSchedule() {
+        $user = $this->requireAuth(['SoGDDT', 'Admin']);
+        $p = new MNhapExcel();
+        $data = [];
+        foreach ($p->formats()['schedules']['headers'] as $field) {
+            $data[$field] = trim($_POST[$field] ?? '');
+        }
+        try {
+            if (($_POST['mode'] ?? '') === 'edit') {
+                $pThoiHan = new MThoiHan();
+                $pThoiHan->changeSchedule($data['MaLichThi'], $data, $user['MaTaiKhoan'], trim($_POST['LyDo'] ?? ''));
+                $this->setFlash('success', 'Đã cập nhật lịch thi.');
+            } else {
+                $p->save('schedules', $data, $user['MaTaiKhoan']);
+                $this->setFlash('success', 'Đã thêm lịch thi.');
+            }
+        } catch (Exception $e) {
+            $message = $e->getMessage();
+            if ($e instanceof PDOException) {
+                $message = 'Mã bị trùng hoặc dữ liệu không lưu được.';
+            }
+            $this->setFlash('danger', $message);
+        }
+        $this->redirect('sogddt', 'periods', ['tab' => 'schedules']);
+    }
+
+    public function deleteSchedule() {
+        $user = $this->requireAuth(['SoGDDT', 'Admin']);
+        try {
+            $pThoiHan = new MThoiHan();
+            $pThoiHan->changeSchedule($_POST['MaLichThi'] ?? '', null, $user['MaTaiKhoan']);
+            $this->setFlash('success', 'Đã xóa lịch thi.');
+        } catch (Exception $e) {
+            $message = $e->getMessage();
+            if ($e instanceof PDOException) {
+                $message = 'Không thể xóa lịch thi.';
+            }
+            $this->setFlash('danger', $message);
+        }
+        $this->redirect('sogddt', 'periods', ['tab' => 'schedules']);
     }
 
     public function createSite() {$this->createExamData('sites');}
-    public function createCouncil() {$this->createExamData('councils');}
+    public function createCouncil() {
+        $user = $this->requireAuth(['SoGDDT', 'Admin']);
+        $pNhapExcel = new MNhapExcel();
+        $format = $pNhapExcel->formats()['councils'];
+        $data = [];
+        foreach ($format['headers'] as $field) {
+            $data[$field] = trim($_POST[$field] ?? '');
+        }
+        foreach (['ThoiGianBatDau', 'ThoiGianKetThuc'] as $field) {
+            $data[$field] = str_replace('T', ' ', $data[$field]);
+            if (strlen($data[$field]) === 16) {
+                $data[$field] .= ':00';
+            }
+        }
+        try {
+            $pNhapExcel->save('councils', $data, $user['MaTaiKhoan']);
+            $this->setFlash('success', 'Đã thêm hội đồng thi.');
+            $this->redirect('sogddt', 'councils', ['tab'=>'councils', 'council_id'=>$data['MaHoiDong']]);
+        } catch (Exception $e) {
+            $message = $e->getMessage();
+            if ($e instanceof PDOException) {
+                $message = 'Mã bị trùng hoặc dữ liệu không lưu được.';
+            }
+            $this->setFlash('danger', $message);
+        }
+        $this->redirect('sogddt', 'councils', ['tab'=>'councils']);
+    }
     public function createRoom() {$this->createExamData('rooms');}
 
     public function finalizeCouncil() {
-        $user=$this->requireAuth(['SoGDDT','Admin']);$p=new MCoiThi();$ok=$p->finalizeCouncil($_POST['council_id']??'',$user['MaTaiKhoan']);
-        $this->setFlash($ok?'success':'danger',$ok?'Đã xác nhận thành lập hội đồng.':'Hội đồng phải có đủ Chủ tịch, Phó chủ tịch, Thư ký và thời gian hợp lệ.');$this->redirect('sogddt','councils');
+        $user = $this->requireAuth(['SoGDDT', 'Admin']);
+        $pCoiThi = new MCoiThi();
+        $id = $_POST['council_id'] ?? '';
+        if ($pCoiThi->finalizeCouncil($id, $user['MaTaiKhoan'])) {
+            $this->setFlash('success', 'Đã xác nhận thành lập hội đồng.');
+        } else {
+            $this->setFlash('danger', 'Hội đồng phải có đủ Chủ tịch, Phó chủ tịch, Thư ký và thời gian hợp lệ.');
+        }
+        $this->redirect('sogddt', 'councils', ['tab'=>'councils', 'council_id'=>$id]);
     }
 
+    public function cancelDraftCouncil() {
+        $user = $this->requireAuth(['SoGDDT', 'Admin']);
+        $pCoiThi = new MCoiThi();
+        $id = $_POST['council_id'] ?? '';
+        if ($pCoiThi->cancelDraftCouncil($id, $user['MaTaiKhoan'])) {
+            $this->setFlash('success', 'Đã hủy hội đồng đang chuẩn bị.');
+            $this->redirect('sogddt', 'councils', ['tab'=>'councils']);
+        }
+        $this->setFlash('danger', 'Chỉ hủy được hội đồng chưa xác nhận, chưa có thành viên và chưa có phân công coi thi liên quan.');
+        $this->redirect('sogddt', 'councils', ['tab'=>'councils', 'council_id'=>$id]);
+    }
+
+    // Phân công chấm thi thuộc UC14, không thực hiện tại màn hình của Sở.
     public function assignGrading() {
-        $user=$this->requireAuth(['SoGDDT','Admin']);$p=new MChamThi();
-        $ok=$p->assign($_POST['bag_id']??'',$_POST['officer_id']??'',$_POST['round']??'',$user['MaTaiKhoan']);
-        $this->setFlash($ok?'success':'danger',$ok?'Đã phân công chấm thi.':'Kiểm tra cán bộ, bì bài, vòng chấm và phân công trùng.');$this->redirect('sogddt','councils');
+        $this->requireAuth(['SoGDDT', 'Admin']);
+        $this->setFlash('danger', 'Phân công chấm thi thuộc Thư ký Hội đồng chấm thi.');
+        $this->redirect('sogddt', 'councils', ['tab'=>'councils']);
     }
+
     public function cancelGrading() {
-        $user=$this->requireAuth(['SoGDDT','Admin']);$p=new MChamThi();$ok=$p->cancel($_POST['id']??'',$user['MaTaiKhoan']);
-        $this->setFlash($ok?'success':'danger',$ok?'Đã hủy phân công.':'Không hủy được phân công.');$this->redirect('sogddt','councils');
+        $this->assignGrading();
     }
+
     public function addCouncilMember() {
-        $user=$this->requireAuth(['SoGDDT','Admin']);$p=new MCoiThi();
-        $ok=$p->addCouncilMember($_POST['council_id']??'',$_POST['officer_id']??'',$_POST['member_role']??'',$user['MaTaiKhoan']);
-        $this->setFlash($ok?'success':'danger',$ok?'Đã thêm thành viên.':'Không thêm được: kiểm tra thành viên trùng hoặc lịch hội đồng trùng.');$this->redirect('sogddt','councils');
+        $user = $this->requireAuth(['SoGDDT', 'Admin']);
+        $pCoiThi = new MCoiThi();
+        $id = $_POST['council_id'] ?? '';
+        $officer = $_POST['officer_id'] ?? '';
+        $role = $_POST['member_role'] ?? '';
+        if ($pCoiThi->addCouncilMember($id, $officer, $role, $user['MaTaiKhoan'])) {
+            $this->setFlash('success', 'Đã thêm thành viên.');
+        } else {
+            $this->setFlash('danger', 'Không thêm được: kiểm tra thành viên trùng hoặc lịch hội đồng trùng.');
+        }
+        $this->redirect('sogddt', 'councils', ['tab'=>'councils', 'council_id'=>$id]);
     }
+
     public function removeCouncilMember() {
-        $user=$this->requireAuth(['SoGDDT','Admin']);$p=new MCoiThi();$ok=$p->removeCouncilMember($_POST['id']??'',$user['MaTaiKhoan']);
-        $this->setFlash($ok?'success':'danger',$ok?'Đã thu hồi thành viên.':'Không thu hồi được thành viên.');$this->redirect('sogddt','councils');
+        $user = $this->requireAuth(['SoGDDT', 'Admin']);
+        $pCoiThi = new MCoiThi();
+        $id = $_POST['id'] ?? '';
+        $councilId = $_POST['council_id'] ?? '';
+        if ($pCoiThi->removeCouncilMember($id, $user['MaTaiKhoan'])) {
+            $this->setFlash('success', 'Đã thu hồi thành viên.');
+        } else {
+            $this->setFlash('danger', 'Không thu hồi được thành viên.');
+        }
+        $this->redirect('sogddt', 'councils', ['tab'=>'councils', 'council_id'=>$councilId]);
     }
 
     public function phach() {
@@ -206,23 +332,38 @@ class CSoGddt extends CBase {
     }
 
     public function admission() {
+        $this->requireAuth(['SoGDDT', 'Admin']);
         $pXetTuyen = new MXetTuyen();
         $pChiTieu = new MChiTieu();
-        $this->requireAuth(['SoGDDT', 'Admin']);
-        $resultTotal=$pXetTuyen->countResults();$resultPages=max(1,(int)ceil($resultTotal/20));
-        $resultPage=max(1,min((int)($_GET['result_page']??1),$resultPages));
-        $results = $pXetTuyen->getAllResults(['Page'=>$resultPage]);
-        $cutoffs = $pChiTieu->getAllDiemChuan();
         $pDonVi = new MDonVi();
         $pNguyenVong = new MNguyenVong();
         $schools = $pDonVi->getByLoai('THPT');
-        $schoolId = $_GET['school_id'] ?? '';
-        $wishOrder = $_GET['wish_order'] ?? '';
-        if (!is_string($schoolId)) {
-            $schoolId = '';
+
+        // Mỗi tab có bộ lọc riêng, không ảnh hưởng dữ liệu xét tuyển.
+        $tab = $this->admissionInput('tab');
+        if (!in_array($tab, ['register', 'cutoff', 'result'], true)) {
+            $tab = 'register';
         }
+        $schoolId = $this->admissionInput('school_id');
+        $wishOrder = $this->admissionInput('wish_order');
+        $wishSearch = $this->admissionInput('wish_search');
+        $cutoffSearch = $this->admissionInput('cutoff_search');
+        $resultSchool = $this->admissionInput('result_school');
+        $resultSearch = $this->admissionInput('result_search');
+        $resultStatus = $this->admissionInput('result_status');
+        $approvalStatus = $this->admissionInput('approval_status');
+        $publishStatus = $this->admissionInput('publish_status');
         if (!in_array($wishOrder, ['', '1', '2', '3'], true)) {
             $wishOrder = '';
+        }
+        if (!in_array($resultStatus, ['', 'TrungTuyen', 'TrungTuyenNV1', 'TrungTuyenNV2', 'TrungTuyenNV3', 'TrungTuyenBoSung', 'KhongTrungTuyen'], true)) {
+            $resultStatus = '';
+        }
+        if (!in_array($approvalStatus, ['', 'ChoDuyet', 'DaDuyet'], true)) {
+            $approvalStatus = '';
+        }
+        if (!in_array($publishStatus, ['', 'ChuaCongBo', 'DaCongBo'], true)) {
+            $publishStatus = '';
         }
         $selectedSchool = null;
         if ($schoolId === '' && !empty($schools)) {
@@ -235,22 +376,97 @@ class CSoGddt extends CBase {
             }
         }
         $schoolWishes = [];
-        if ($selectedSchool) {
-            $schoolWishes = $pNguyenVong->getBySchool($schoolId, $wishOrder);
+        $admissionCounts = [];
+        $cutoffs = [];
+        $results = [];
+        $rows = [];
+        $pageKey = 'wish_page';
+
+        if ($tab === 'register') {
+            if ($selectedSchool) {
+                foreach ($pNguyenVong->getBySchool($schoolId, $wishOrder) as $wish) {
+                    if ($this->admissionMatches($wish['SoBaoDanh'] ?? '', $wishSearch) ||
+                        $this->admissionMatches($wish['HoTen'], $wishSearch)) {
+                        $rows[] = $wish;
+                    }
+                }
+            }
+        } elseif ($tab === 'cutoff') {
+            $pageKey = 'cutoff_page';
+            $cutoffs = $pChiTieu->getAllDiemChuan();
+            foreach ($pChiTieu->getAdmissionCounts() as $schoolCount) {
+                if ($this->admissionMatches($schoolCount['TenDonVi'], $cutoffSearch)) {
+                    $rows[] = $schoolCount;
+                }
+            }
+        } else {
+            $pageKey = 'result_page';
+            // Tái sử dụng bộ lọc của Model; chỉ lọc danh sách hiển thị.
+            $filter = ['MaTruong' => $resultSchool, 'KetQua' => $resultStatus];
+            foreach ($pXetTuyen->getAllResults($filter) as $result) {
+                // Trường tham chiếu của thí sinh không trúng tuyển không phải trường trúng tuyển.
+                if ($resultSchool !== '' && !str_starts_with($result['KetQua'], 'TrungTuyen')) {
+                    continue;
+                }
+                if ($approvalStatus !== '' && $result['TrangThaiDuyet'] !== $approvalStatus) {
+                    continue;
+                }
+                if ($publishStatus !== '' && $result['TrangThaiCongBo'] !== $publishStatus) {
+                    continue;
+                }
+                if ($this->admissionMatches($result['SoBaoDanh'] ?? '', $resultSearch) ||
+                    $this->admissionMatches($result['HoTen'], $resultSearch)) {
+                    $rows[] = $result;
+                }
+            }
         }
 
+        // Phân trang sau khi lọc để tổng số và số trang luôn khớp.
+        $pageSize = 20;
+        $total = count($rows);
+        $pages = max(1, (int) ceil($total / $pageSize));
+        $page = max(1, min((int) $this->admissionInput($pageKey), $pages));
+        $offset = ($page - 1) * $pageSize;
+        $pageRows = array_slice($rows, $offset, $pageSize);
+        if ($tab === 'register') {
+            $schoolWishes = $pageRows;
+        } elseif ($tab === 'cutoff') {
+            $admissionCounts = $pageRows;
+        } else {
+            $results = $pageRows;
+        }
         $this->render('admission', [
-            'title' => 'Xét Tuyển Tự Động & Điểm Chuẩn Tuyển Sinh',
-            'resultTotal'=>$resultTotal,'resultPage'=>$resultPage,'resultPages'=>$resultPages,
-            'results' => $results,
-            'cutoffs' => $cutoffs,
-            'admissionCounts' => $pChiTieu->getAdmissionCounts(),
-            'schools' => $schools,
-            'schoolId' => $schoolId,
-            'wishOrder' => $wishOrder,
-            'selectedSchool' => $selectedSchool,
-            'schoolWishes' => $schoolWishes
+            'admissionChecklist' => $pXetTuyen->admissionChecklist(),
+            'title' => 'Xét tuyển tự động & Điểm chuẩn tuyển sinh',
+            'tab' => $tab, 'pageKey' => $pageKey, 'page' => $page,
+            'pages' => $pages, 'total' => $total, 'pageSize' => $pageSize,
+            'schools' => $schools, 'schoolId' => $schoolId,
+            'wishOrder' => $wishOrder, 'wishSearch' => $wishSearch,
+            'selectedSchool' => $selectedSchool, 'schoolWishes' => $schoolWishes,
+            'cutoffSearch' => $cutoffSearch, 'cutoffs' => $cutoffs,
+            'admissionCounts' => $admissionCounts, 'results' => $results,
+            'resultSchool' => $resultSchool, 'resultSearch' => $resultSearch,
+            'resultStatus' => $resultStatus, 'approvalStatus' => $approvalStatus,
+            'publishStatus' => $publishStatus
         ]);
+    }
+
+    private function admissionInput($key) {
+        $value = $_GET[$key] ?? '';
+        if (!is_string($value)) {
+            return '';
+        }
+        return trim($value);
+    }
+
+    private function admissionMatches($value, $keyword) {
+        if ($keyword === '') {
+            return true;
+        }
+        if (function_exists('mb_stripos')) {
+            return mb_stripos((string) $value, $keyword, 0, 'UTF-8') !== false;
+        }
+        return stripos((string) $value, $keyword) !== false;
     }
 
     public function runAdmission() {
@@ -263,12 +479,19 @@ class CSoGddt extends CBase {
         } else {
             $this->setFlash('danger', $res['message']);
         }
-        $this->redirect('sogddt', 'admission');
+        $this->redirect('sogddt', 'admission', ['tab' => 'result']);
     }
 
     public function approveAdmission() {
-        $user=$this->requireAuth(['SoGDDT','Admin']);$p=new MXetTuyen();$ok=$p->approveResults($user['MaTaiKhoan']);
-        $this->setFlash($ok?'success':'danger',$ok?'Đã duyệt kết quả. Có thể công bố.':'Chưa có kết quả để duyệt.');$this->redirect('sogddt','admission');
+        $user = $this->requireAuth(['SoGDDT','Admin']);
+        $pXetTuyen = new MXetTuyen();
+        $ok = $pXetTuyen->approveResults($user['MaTaiKhoan']);
+        if ($ok) {
+            $this->setFlash('success', 'Đã duyệt kết quả. Có thể công bố.');
+        } else {
+            $this->setFlash('danger', 'Chưa có kết quả để duyệt.');
+        }
+        $this->redirect('sogddt', 'admission');
     }
 
     public function publish() {

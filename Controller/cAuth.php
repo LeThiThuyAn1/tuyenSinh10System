@@ -28,8 +28,14 @@ class CAuth extends CBase {
             $this->redirect('auth', 'login');
         }
 
-        $username = trim($_POST['username'] ?? '');
+        $username = $_POST['username'] ?? '';
         $password = $_POST['password'] ?? '';
+        // Dữ liệu đăng nhập phải là chuỗi.
+        if (!is_string($username) || !is_string($password)) {
+            $this->setFlash('danger', 'Tên đăng nhập hoặc mật khẩu không chính xác.');
+            $this->redirect('auth', 'login');
+        }
+        $username = trim($username);
 
         if (empty($username) || empty($password)) {
             $this->setFlash('danger', 'Vui lòng nhập tên đăng nhập và mật khẩu.');
@@ -46,11 +52,12 @@ class CAuth extends CBase {
         $_SESSION['user'] = $user;
         $pNhatKy->log('DangNhap', $user['MaTaiKhoan'], 'TaiKhoan', $user['MaTaiKhoan'], null, 'Dang nhap thanh cong', 'Nguoi dung dang nhap');
 
-        $displayName = $user['VaiTro'] === 'Admin'
-    ? 'Quản trị viên'
-    : $user['TenDangNhap'];
+        $displayName = $user['TenDangNhap'];
+        if ($user['VaiTro'] === 'Admin') {
+            $displayName = 'Quản trị viên';
+        }
 
-$this->setFlash('success', 'Đăng nhập thành công! Chào mừng ' . $displayName . '!');
+        $this->setFlash('success', 'Đăng nhập thành công! Chào mừng ' . $displayName . '!');
         
         $role = $user['VaiTro'];
         $target = getControllerByRole($role);
@@ -105,15 +112,29 @@ $this->setFlash('success', 'Đăng nhập thành công! Chào mừng ' . $displa
 
     public function logout() {
         $pNhatKy = new MNhatKy();
+
+        // Ghi nhật ký trước khi xóa thông tin tài khoản khỏi session.
         if (isset($_SESSION['user'])) {
-            $pNhatKy->log('DangXuat', $_SESSION['user']['MaTaiKhoan'], 'TaiKhoan', $_SESSION['user']['MaTaiKhoan'], null, null, 'Nguoi dung dang xuat');
+            $maTaiKhoan = $_SESSION['user']['MaTaiKhoan'];
+            $pNhatKy->log(
+                'DangXuat', $maTaiKhoan, 'TaiKhoan', $maTaiKhoan,
+                null, null, 'Nguoi dung dang xuat'
+            );
             unset($_SESSION['user']);
         }
-        $_SESSION=[];
+
+        // Xóa toàn bộ dữ liệu phiên và cookie phiên đăng nhập.
+        $_SESSION = [];
         if (ini_get('session.use_cookies')) {
-            $params=session_get_cookie_params();
-            setcookie(session_name(),'',time()-3600,$params['path'],$params['domain'],$params['secure'],$params['httponly']);
+            $params = session_get_cookie_params();
+            setcookie(
+                session_name(), '', time() - 3600,
+                $params['path'], $params['domain'],
+                $params['secure'], $params['httponly']
+            );
         }
+
+        // Hủy phiên cũ, không tạo phiên mới và không thêm thông báo.
         session_destroy();
         header("Location: index.php?controller=auth&action=login");
         exit;

@@ -41,9 +41,19 @@ class CAdmin extends CBase {
             unset($_SESSION['related_delete_staff']);
         }
 
-        $pTaiKhoan=new MTaiKhoan();
-        $accountGroup=($_GET['account_group']??'staff')==='students'?'students':'staff';
-        $accounts=$pTaiKhoan->accountPage(trim($_GET['account_q']??''),(int)($_GET['account_page']??1),20,$accountGroup);
+        $pTaiKhoan = new MTaiKhoan();
+        $accountGroup = 'staff';
+        if (($_GET['account_group'] ?? '') === 'students') {
+            $accountGroup = 'students';
+        }
+        $keyword = trim($_GET['account_q'] ?? '');
+        $page = (int)($_GET['account_page'] ?? 1);
+        $accounts = $pTaiKhoan->accountPage($keyword, $page, 20, $accountGroup);
+        if (($_GET['section'] ?? '') === 'accounts') {
+            foreach ($accounts['rows'] as $key => $account) {
+                $accounts['rows'][$key]['PhamVi'] = $pTaiKhoan->accountScopeLabel($account);
+            }
+        }
         $this->render('users', [
             'accounts'=>$accounts, 'accountGroup'=>$accountGroup,
             'title' => ($_GET['section']??'')==='accounts'?'Quản lý tài khoản':'Quản lý nhân sự',
@@ -60,9 +70,17 @@ class CAdmin extends CBase {
         $pNhatKy = new MNhatKy();
         $user = $this->requireAuth(['Admin']);
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['account_mode']??'')==='issue') {
-            $res=(new MTaiKhoan())->issueStaffAccount(trim($_POST['staff_id']??''),trim($_POST['username']??''),trim($_POST['role']??''),$user['MaTaiKhoan']);
-            if ($res['success']) $_SESSION['new_password_once']=$res['password'];
-            $this->setFlash($res['success']?'success':'danger',$res['message']);
+            $pTaiKhoan = new MTaiKhoan();
+            $staffId = trim($_POST['staff_id'] ?? '');
+            $username = trim($_POST['username'] ?? '');
+            $role = trim($_POST['role'] ?? '');
+            $res = $pTaiKhoan->issueStaffAccount($staffId, $username, $role, $user['MaTaiKhoan']);
+            if ($res['success']) {
+                $_SESSION['new_password_once'] = $res['password'];
+                $this->setFlash('success', $res['message']);
+            } else {
+                $this->setFlash('danger', $res['message']);
+            }
             $this->redirect('admin','users',['section'=>'accounts','account_group'=>'staff']);
         }
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -181,8 +199,15 @@ class CAdmin extends CBase {
         $pNhatKy = new MNhatKy();
         $user = $this->requireAuth(['Admin']);
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['account_mode']??'')==='update') {
-            $ok=(new MTaiKhoan())->updateStaffAccountRole(trim($_POST['account_id']??''),trim($_POST['role']??''),$user['MaTaiKhoan']);
-            $this->setFlash($ok?'success':'danger',$ok?'Đã cập nhật vai trò tài khoản.':'Không cập nhật được tài khoản này.');
+            $pTaiKhoan = new MTaiKhoan();
+            $accountId = trim($_POST['account_id'] ?? '');
+            $role = trim($_POST['role'] ?? '');
+            $ok = $pTaiKhoan->updateStaffAccountRole($accountId, $role, $user['MaTaiKhoan']);
+            if ($ok) {
+                $this->setFlash('success', 'Đã cập nhật vai trò tài khoản.');
+            } else {
+                $this->setFlash('danger', 'Không cập nhật được: kiểm tra tài khoản và vai trò phù hợp với đơn vị công tác.');
+            }
             $this->redirect('admin','users',['section'=>'accounts','account_group'=>'staff']);
         }
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -285,18 +310,53 @@ class CAdmin extends CBase {
     }
 
     public function setAccountStatus() {
-        $user=$this->requireAuth(['Admin']);$p=new MTaiKhoan();$ok=$p->setAccountStatus($_POST['account_id']??'',$_POST['status']??'',$user['MaTaiKhoan']);
-        $this->setFlash($ok?'success':'danger',$ok?'Đã cập nhật trạng thái tài khoản.':'Không cập nhật được: không được tự khóa hoặc khóa quản trị viên cuối cùng.');$this->redirect('admin','users',['section'=>'accounts','account_group'=>($_POST['account_group']??'staff')==='students'?'students':'staff']);
+        $user = $this->requireAuth(['Admin']);
+        $pTaiKhoan = new MTaiKhoan();
+        $accountId = $_POST['account_id'] ?? '';
+        $status = $_POST['status'] ?? '';
+        $ok = $pTaiKhoan->setAccountStatus($accountId, $status, $user['MaTaiKhoan']);
+        if ($ok) {
+            $this->setFlash('success', 'Đã cập nhật trạng thái tài khoản.');
+        } else {
+            $this->setFlash('danger', 'Không cập nhật được: không được tự khóa hoặc khóa quản trị viên cuối cùng.');
+        }
+        $group = 'staff';
+        if (($_POST['account_group'] ?? '') === 'students') {
+            $group = 'students';
+        }
+        $this->redirect('admin', 'users', ['section' => 'accounts', 'account_group' => $group]);
     }
 
     public function resetPassword() {
-        $user=$this->requireAuth(['Admin']);$p=new MTaiKhoan();
-        $password=bin2hex(random_bytes(6));
-        if ($p->setPassword($_POST['account_id']??'',$password,$user['MaTaiKhoan'])) {
-            $_SESSION['new_password_once']=$password;
-            $this->setFlash('success','Đã đặt lại mật khẩu. Ghi lại mật khẩu mới bên dưới để bàn giao cho tài khoản.');
-        } else $this->setFlash('danger','Không đặt lại được mật khẩu.');
-        $this->redirect('admin','users',['section'=>'accounts','account_group'=>($_POST['account_group']??'staff')==='students'?'students':'staff']);
+        $user = $this->requireAuth(['Admin']);
+        $pTaiKhoan = new MTaiKhoan();
+        $accountId = $_POST['account_id'] ?? '';
+        $group = 'staff';
+        if (($_POST['account_group'] ?? '') === 'students') {
+            $group = 'students';
+        }
+
+        $params = ['section' => 'accounts', 'account_group' => $group];
+        if (!is_string($accountId) || $accountId === '') {
+            $this->setFlash('danger', 'Tài khoản không hợp lệ.');
+            $this->redirect('admin', 'users', $params);
+        }
+        $account = $pTaiKhoan->find($accountId);
+        if (!$account || $accountId === $user['MaTaiKhoan'] || $account['VaiTro'] === 'Admin') {
+            $this->setFlash('danger', 'Không được đặt lại mật khẩu tài khoản quản trị viên hoặc tài khoản không tồn tại.');
+            $this->redirect('admin', 'users', $params);
+        }
+
+        $password = bin2hex(random_bytes(6));
+        if ($pTaiKhoan->setPassword($accountId, $password, $user['MaTaiKhoan'])) {
+            $_SESSION['reset_password_result'] = [
+                'username' => $account['TenDangNhap'],
+                'password' => $password
+            ];
+        } else {
+            $this->setFlash('danger', 'Không đặt lại được mật khẩu.');
+        }
+        $this->redirect('admin', 'users', $params);
     }
 
     public function schools() {

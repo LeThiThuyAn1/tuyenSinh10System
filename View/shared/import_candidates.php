@@ -1,5 +1,7 @@
 <?php
-if (empty($_SESSION['import_token'])) $_SESSION['import_token'] = bin2hex(random_bytes(24));
+if (empty($_SESSION['import_token'])) {
+    $_SESSION['import_token'] = bin2hex(random_bytes(24));
+}
 ?>
 <button type="button" class="btn btn-outline btn-sm" style="margin-bottom:16px;" onclick="openModal('modalImportCandidates')"><span class="ui-icon icon-download" aria-hidden="true"></span> Nhập danh sách hồ sơ</button>
 <div id="modalImportCandidates" class="modal-overlay <?= !empty($importResult) ? 'active' : '' ?>">
@@ -15,7 +17,7 @@ if (empty($_SESSION['import_token'])) $_SESSION['import_token'] = bin2hex(random
         <label class="form-label" for="candidate-file">File danh sách hồ sơ</label>
         <input id="candidate-file" type="file" name="candidate_file" class="form-control" accept=".xlsx,.csv" required>
         <p>Giữ nguyên tiêu đề. Ngày sinh: YYYY-MM-DD; giới tính: Nam/Nu. CCCD, số điện thoại và số báo danh giữ dạng Text để không mất số 0 đầu.</p>
-        <p>NV1–NV3 dùng mã trường THPT, không trùng trường và nhập liên tục từ NV1; có thể để trống cả ba. Mỗi hồ sơ được tạo tài khoản bằng số báo danh, mật khẩu ban đầu 123. Chức năng này không tự xét trúng tuyển hoặc xác nhận nhập học.</p>
+        <p><?php if ($importController === 'thpt'): ?>NV1–NV3 dùng mã trường THPT, không trùng trường và nhập liên tục từ NV1; có thể để trống cả ba. <?php endif; ?>Mỗi hồ sơ được tạo tài khoản bằng số báo danh, mật khẩu ban đầu 123. Chức năng này không tự xét trúng tuyển hoặc xác nhận nhập học.</p>
         <button class="btn btn-primary" type="submit">Tải lên &amp; nhập danh sách</button>
     </form>
 <?php if (!empty($importResult)): ?>
@@ -33,7 +35,7 @@ if (empty($_SESSION['import_token'])) $_SESSION['import_token'] = bin2hex(random
 <details>
     <summary style="cursor:pointer;">Mã trường dùng trong file Excel</summary>
     <table class="table"><thead><tr><th>Mã trường</th><th>Tên trường</th><th>Loại</th></tr></thead><tbody>
-    <?php foreach ($importSchools as $school): if (!in_array($school['LoaiDonVi'], ['THCS','THPT'], true)) continue; ?>
+    <?php foreach ($importSchools as $school): if (!in_array($school['LoaiDonVi'], ['THCS','THPT'], true)) continue; if ($importController === 'thcs' && $school['LoaiDonVi'] !== 'THCS') continue; ?>
         <tr><td><?= htmlspecialchars($school['MaDonVi']) ?></td><td><?= htmlspecialchars($school['TenDonVi']) ?></td><td><?= htmlspecialchars($school['LoaiDonVi']) ?></td></tr>
     <?php endforeach; ?>
     </tbody></table>

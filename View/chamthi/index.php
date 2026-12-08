@@ -7,15 +7,21 @@ $canWrite = $user['VaiTro'] !== 'SoGDDT';
 $sum = function ($id, $source) use ($stats) {
     $n = 0;
     $d = 0;
+    $pendingThird = 0;
 
     foreach ($source as $b) {
         if ($b['MaMonThi'] === $id) {
             $n += (int)($stats[$b['MaBi']]['total'] ?? 0);
             $d += (int)($stats[$b['MaBi']]['done'] ?? 0);
+            $pendingThird += (int)($stats[$b['MaBi']]['pendingThird'] ?? 0);
         }
     }
 
-    return [$n, $d, $n ? round(100 * $d / $n, 2) : 0];
+    $pct = 0;
+    if ($n > 0) {
+        $pct = round(100 * $d / $n, 2);
+    }
+    return [$n, $d, $pct, $pendingThird];
 };
 
 // Hiển thị phần trăm theo định dạng tiếng Việt
@@ -50,6 +56,18 @@ usort($subjects, function ($a, $b) use ($subjectOrder) {
 ?>
 
 <style>
+    .score-row-action {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: #5144d5 !important;
+        font-size: 13px;
+        font-weight: 500;
+        white-space: nowrap;
+        text-decoration: none;
+    }
+    .score-row-action:hover { text-decoration: underline; }
+
     /* Khung từng môn thi */
     .subject-link {
         display: block;
@@ -301,7 +319,7 @@ usort($subjects, function ($a, $b) use ($subjectOrder) {
     <!-- DANH SÁCH MÔN THI -->
     <div class="card">
         <h3 class="score-title">
-            Danh sách môn thi &amp; tiến độ chấm thi
+            Danh sách môn thi
         </h3>
 
         <p class="score-description">
@@ -315,7 +333,7 @@ usort($subjects, function ($a, $b) use ($subjectOrder) {
 
             $subjectId = $s['MaMonThi'];
 
-            [$n, $d, $pct] = $sum($subjectId, $bags);
+            [$n, $d, $pct, $pendingThird] = $sum($subjectId, $bags);
 
             if (!$n) {
                 continue;
@@ -415,6 +433,9 @@ usort($subjects, function ($a, $b) use ($subjectOrder) {
 
                     <span class="score-label">
                         Hoàn thành: <?= $d ?>/<?= $n ?> bài
+                        <?php if ($pendingThird > 0): ?>
+                            · <strong style="color:#b91c1c"><?= $pendingThird ?> bài chờ vòng 3</strong>
+                        <?php endif; ?>
                     </span>
 
                     <span class="score-detail-link">
@@ -446,7 +467,7 @@ usort($subjects, function ($a, $b) use ($subjectOrder) {
     $locked = $selected['TrangThaiKhoaDiem'] === 'DaKhoa';
 
     // Tiến độ trong phạm vi quản lý
-    [$n, $d, $pct] = $sum($id, $bags);
+    [$n, $d, $pct, $pendingThird] = $sum($id, $bags);
 
     // Tiến độ toàn môn
     [$all, $done] = $sum($id, $allBags);
@@ -546,6 +567,9 @@ usort($subjects, function ($a, $b) use ($subjectOrder) {
 
             <span class="score-note">
                 <?= $d ?>/<?= $n ?> bài đã hoàn thành
+                <?php if ($pendingThird > 0): ?>
+                    · <strong style="color:#b91c1c"><?= $pendingThird ?> bài chờ vòng 3</strong>
+                <?php endif; ?>
             </span>
 
         </div>
@@ -761,15 +785,19 @@ usort($subjects, function ($a, $b) use ($subjectOrder) {
                                 <span class="<?= $bagClass ?>">
                                     <?= $bagStatus ?>
                                 </span>
+                                <?php $bagPendingThird = (int)($stats[$b['MaBi']]['pendingThird'] ?? 0); ?>
+                                <?php if ($bagPendingThird > 0): ?>
+                                    <div style="color:#b91c1c;font-size:13px"><?= $bagPendingThird ?> bài chờ vòng 3</div>
+                                <?php endif; ?>
 
                             </td>
 
                             <td>
 
-                                <a class="btn btn-outline btn-sm"
+                                <a class="score-row-action"
                                    href="?controller=chamthi&amp;action=scores&amp;bag_id=<?= urlencode($b['MaBi']) ?>">
 
-                                    Chi tiết
+                                    <span class="ui-icon icon-file" aria-hidden="true"></span> Chi tiết
 
                                 </a>
 

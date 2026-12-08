@@ -20,6 +20,40 @@ $isLoggedIn = !empty($user);
 $isAccountPage = $isLoggedIn && ($_GET['view'] ?? '') === 'account' && ($_GET['controller'] ?? '') === 'auth' && ($_GET['action'] ?? '') === 'changePassword';
 if ($isAccountPage) $title = 'Thông tin tài khoản';
 $dbConnected = ((new Connect())->connect() !== null);
+// Số yêu cầu chờ duyệt của đúng trường THCS, chỉ phục vụ hiển thị.
+$sidebarPendingRequests = 0;
+if ($role === 'THCS' && $dbConnected) {
+    if (isset($pendingProfileRequests)) {
+        $sidebarPendingRequests = $pendingProfileRequests;
+    } else {
+        require_once("Model/mQuyen.php");
+        require_once("Model/mYeuCauHoSo.php");
+        $requestScopeModel = new MQuyen();
+        $requestScope = $requestScopeModel->getScope($user);
+        if (!empty($requestScope['unit'])) {
+            $requestModel = new MYeuCauHoSo();
+            $sidebarRequests = $requestModel->all(null, $requestScope['unit']);
+            foreach ($sidebarRequests as $sidebarRequest) {
+                if ($sidebarRequest['TrangThai'] === 'ChoDuyet') {
+                    $sidebarPendingRequests++;
+                }
+            }
+        }
+    }
+}
+// Chỉ đếm bài chờ vòng 3 thuộc các bì mà tài khoản được phép quản lý.
+$sidebarPendingThird = 0;
+if (in_array($role, ['ThuKyChamThi', 'HoiDongCham'], true) && $dbConnected) {
+    require_once('Model/mQuyen.php');
+    require_once('Model/mBaiThi.php');
+    $scoreScopeModel = new MQuyen();
+    $scoreScope = $scoreScopeModel->getScope($user);
+    $scoreModel = new MBaiThi();
+    $scoreStats = $scoreModel->bagStats();
+    foreach ($scoreScope['bags'] as $bagId) {
+        $sidebarPendingThird += (int)($scoreStats[$bagId]['pendingThird'] ?? 0);
+    }
+}
 $flash = $_SESSION['flash'] ?? null;
 if (isset($_SESSION['flash'])) {
     unset($_SESSION['flash']);
@@ -40,6 +74,8 @@ if (isset($_SESSION['flash'])) {
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         .sidebar-nav .nav-item { gap: 10px; }
+        .thcs-request-count { display:inline-flex; align-items:center; justify-content:center; min-width:22px; height:22px; padding:0 6px; border-radius:12px; background:#dc2626; color:#fff; font-size:12px; font-weight:600; flex-shrink:0; }
+        .sidebar-nav .thcs-request-count { margin-left:auto; }
         .sidebar-nav .nav-item .ui-icon { width: 18px; height: 18px; flex-shrink: 0; }
         .account-menu { position: relative; }
         .account-menu summary { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--border-color, #e2e8f0); border-radius: 8px; cursor: pointer; list-style: none; }
@@ -109,13 +145,13 @@ if (isset($_SESSION['flash'])) {
                 <?php elseif ($role === 'SoGDDT'): ?>
                     <a href="index.php?controller=thisinh&action=soSearch" class="nav-item <?= ($_GET['action'] ?? '') === 'soSearch' || ($_GET['action'] ?? '') === 'soView' ? 'active' : '' ?>"><span class="ui-icon icon-users" aria-hidden="true"></span> Tra Cứu Hồ Sơ Thí Sinh</a>
                     <a href="index.php?controller=sogddt&action=index" class="nav-item <?= empty($_GET['action']) || $_GET['action'] === 'index' ? 'active' : '' ?>"><span class="ui-icon icon-building" aria-hidden="true"></span> Tổng Quan Sở GD&ĐT</a>
-                    <a href="index.php?controller=sogddt&action=periods" class="nav-item <?= ($_GET['action'] ?? '') === 'periods' ? 'active' : '' ?>"><span class="ui-icon icon-gear" aria-hidden="true"></span> Thiết lập thời hạn tuyển sinh</a>
+                    <a href="index.php?controller=sogddt&action=periods" class="nav-item <?= ($_GET['action'] ?? '') === 'periods' ? 'active' : '' ?>"><span class="ui-icon icon-gear" aria-hidden="true"></span> Thiết lập kỳ tuyển sinh</a>
                     <a href="index.php?controller=sogddt&action=councils" class="nav-item <?= ($_GET['action'] ?? '') === 'councils' ? 'active' : '' ?>"><span class="ui-icon icon-clipboard" aria-hidden="true"></span> Điểm & Hội Đồng Thi</a>
                     <a href="index.php?controller=sogddt&action=phach" class="nav-item <?= ($_GET['action'] ?? '') === 'phach' ? 'active' : '' ?>"><span class="ui-icon icon-file" aria-hidden="true"></span> Quản Lý Phách</a>
                     <a href="index.php?controller=sogddt&action=admission" class="nav-item <?= ($_GET['action'] ?? '') === 'admission' ? 'active' : '' ?>"><span class="ui-icon icon-gear" aria-hidden="true"></span> Xét Tuyển Tự Động</a>
                     <a href="index.php?controller=sogddt&action=statistics" class="nav-item <?= ($_GET['action'] ?? '') === 'statistics' ? 'active' : '' ?>"><span class="ui-icon icon-chart" aria-hidden="true"></span> Xem Báo Cáo Điểm Thi</a>
                 <?php elseif ($role === 'THCS'): ?>
-                    <a href="index.php?controller=thcs&action=index" class="nav-item active"><span class="ui-icon icon-book" aria-hidden="true"></span> Quản Lý Hồ Sơ Lớp 9</a>
+                    <a href="index.php?controller=thcs&action=index" class="nav-item active"><span class="ui-icon icon-book" aria-hidden="true"></span> Quản Lý Hồ Sơ Lớp 9<?php if ($sidebarPendingRequests > 0): ?><span class="thcs-request-count" aria-label="<?= (int)$sidebarPendingRequests ?> yêu cầu chờ xử lý"><?= (int)$sidebarPendingRequests ?></span><?php endif; ?></a>
                 <?php elseif ($role === 'THPT'): ?>
                     <a href="index.php?controller=thpt&action=index" class="nav-item <?= empty($_GET['action']) || $_GET['action'] === 'index' ? 'active' : '' ?>"><span class="ui-icon icon-school" aria-hidden="true"></span> Tra Cứu Kết Quả</a>
                     <a href="index.php?controller=thpt&action=results" class="nav-item <?= ($_GET['action'] ?? '') === 'results' ? 'active' : '' ?>"><span class="ui-icon icon-award" aria-hidden="true"></span> Danh Sách Trúng Tuyển</a>
@@ -124,7 +160,7 @@ if (isset($_SESSION['flash'])) {
                     <a href="index.php?controller=coithi&action=index" class="nav-item active"><span class="ui-icon icon-clipboard" aria-hidden="true"></span> Phân Công Coi Thi</a>
                 <?php elseif ($role === 'ThuKyChamThi' || $role === 'HoiDongCham'): ?>
                     <a href="index.php?controller=chamthi&action=assignments" class="nav-item <?= ($_GET['action']??'')==='assignments'?'active':'' ?>"><span class="ui-icon icon-users" aria-hidden="true"></span> Quản lý công tác chấm thi</a>
-                    <a href="index.php?controller=chamthi&action=index" class="nav-item <?= in_array($_GET['action']??'index',['index','scores'])?'active':'' ?>"><span class="ui-icon icon-edit" aria-hidden="true"></span> Quản lý điểm bài thi</a>
+                    <a href="index.php?controller=chamthi&action=index" class="nav-item <?= in_array($_GET['action']??'index',['index','scores'])?'active':'' ?>"><span class="ui-icon icon-edit" aria-hidden="true"></span> Quản lý điểm bài thi<?php if ($sidebarPendingThird > 0): ?><span class="thcs-request-count" aria-label="<?= $sidebarPendingThird ?> bài chờ vòng 3"><?= $sidebarPendingThird ?></span><?php endif; ?></a>
                 <?php elseif ($role === 'ThuKyPhucKhao' || $role === 'HoiDongPhucKhao'): ?>
                     <a href="index.php?controller=phuckhao&action=index" class="nav-item active"><span class="ui-icon icon-search" aria-hidden="true"></span> Xử Lý Phúc Khảo</a>
                 <?php elseif ($role === 'ThiSinh'): ?>

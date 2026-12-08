@@ -39,6 +39,28 @@ $openSubjectIds = array_column($openBags, 'MaMonThi');
 .officer-section { font-size:15px; font-weight:600; margin:16px 0 8px; }
 </style>
 <div class="card">
+    <h3 class="card-title">Tiến độ phân công chấm thi</h3>
+    <p class="assignment-help">Thống kê bì đã đánh phách có đủ hai cán bộ chấm vòng 1 và vòng 2.</p>
+    <?php $hasBags = false; ?>
+    <?php foreach ($progress as $item): ?>
+        <?php if ($item['total'] === 0) continue; ?>
+        <?php $hasBags = true; $missing = $item['total'] - $item['done']; ?>
+        <div style="margin:12px 0;">
+            <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                <strong><?= $h($item['name']) ?></strong>
+                <span style="color:<?= $missing ? '#92600e' : '#198754' ?>;">
+                    <?= $missing ? 'Còn '.$missing.' bì chưa đủ' : 'Đã phân công đủ' ?>
+                </span>
+            </div>
+            <div style="background:#e5e7eb;height:6px;border-radius:4px;margin:6px 0;">
+                <div style="background:#5144d5;height:6px;border-radius:4px;width:<?= 100 * $item['done'] / $item['total'] ?>%;"></div>
+            </div>
+            <small><?= $item['done'] ?>/<?= $item['total'] ?> bì đủ phân công</small>
+        </div>
+    <?php endforeach; ?>
+    <?php if (!$hasBags): ?><p>Chưa có bì đã đánh phách trong phạm vi quản lý.</p><?php endif; ?>
+</div>
+<div class="card">
     <div class="assignment-heading">
         <h3>Danh sách phân công chấm thi</h3>
         <div class="assignment-buttons">
@@ -75,13 +97,15 @@ $openSubjectIds = array_column($openBags, 'MaMonThi');
                     <td><span class="<?= $active ? 'assignment-active' : 'assignment-cancelled' ?>"><?= $h($details['status']) ?></span></td>
                     <td><div class="assignment-actions">
                         <button type="button" class="btn btn-outline btn-sm assignment-view" data-row="<?= $h(json_encode($details)) ?>" onclick="showAssignment(this)">Xem cán bộ</button>
-                        <?php if($active && !$locked): ?>
+                        <?php if($active && !$locked && empty($r['DaNhapDiem'])): ?>
                         <button type="button" class="btn btn-outline btn-sm" data-row="<?= $h(json_encode([$r['MaPhanCongCham'],$r['MaBi'],$r['MaCanBo'],$r['LanCham']])) ?>" onclick="editAssignment(this)">Chỉnh sửa</button>
                         <form method="post" action="?controller=chamthi&amp;action=cancelAssignment" onsubmit="return confirm('Xác nhận hủy phân công này?')" style="margin:0;">
                             <input type="hidden" name="id" value="<?= $h($r['MaPhanCongCham']) ?>"><input type="hidden" name="bag_id" value="<?= $h($r['MaBi']) ?>"><button class="btn btn-danger btn-sm">Hủy</button>
                         </form>
                         <?php elseif($locked): ?>
                             <span class="assignment-locked">Đã khóa điểm</span>
+                        <?php elseif($active && !empty($r['DaNhapDiem'])): ?>
+                            <span class="assignment-locked">Đã nhập điểm</span>
                         <?php endif; ?>
                     </div></td>
                 </tr>
@@ -117,11 +141,115 @@ $openSubjectIds = array_column($openBags, 'MaMonThi');
     </div>
 </div>
 <script>
-const assignments=<?= json_encode(array_values(array_map(fn($r)=>[$r['MaBi'],(string)$r['LanCham'],$r['MaCanBo'],$r['TrangThai']],$rows)),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>;
-const el=id=>document.getElementById(id);function filterOfficers(){let sub=el('assignmentSubject'),name=sub.selectedOptions[0]?.textContent.toLowerCase()||'',code=sub.value,bag=el('assignmentBag').value;let names=[name,code.toLowerCase(),...(code==='ANH'?['tiếng anh']:code==='VAN'?['văn']:[])];for(const o of el('assignmentOfficer').options){if(!o.value)continue;let used=assignments.some(a=>a[0]===bag&&a[2]===o.value&&a[3]==='DaPhanCong'&&(!el('assignmentId').value||a[1]!==el('assignmentRound').value));o.hidden=o.disabled=!names.includes(o.dataset.mon)||used;}el('assignmentOfficer').value='';}
-function filterAssignment(){let sub=el('assignmentSubject').value,round=el('assignmentRound').value;for(const o of el('assignmentBag').options){if(!o.value)continue;o.hidden=o.disabled=o.dataset.subject!==sub||assignments.some(a=>a[0]===o.value&&a[1]===round&&a[3]==='DaPhanCong');}el('assignmentBag').value='';filterOfficers();}
-function newAssignment(){el('assignmentTitle').textContent='Thêm phân công';el('assignmentId').value='';el('assignmentSubject').disabled=false;el('assignmentRound').disabled=false;el('assignmentBag').disabled=false;el('fixedBag').disabled=true;el('assignmentSubject').value='';el('assignmentRound').value='1';filterAssignment();openModal('assignmentModal');}
-function editAssignment(btn){let [id,bag,officer,round]=JSON.parse(btn.dataset.row);newAssignment();el('assignmentTitle').textContent='Chỉnh sửa phân công';el('assignmentId').value=id;let option=[...el('assignmentBag').options].find(o=>o.value===bag);if(!option){closeModal('assignmentModal');return;}el('assignmentSubject').value=option.dataset.subject;el('assignmentRound').value=round;option.disabled=false;option.hidden=false;el('assignmentBag').value=bag;el('assignmentSubject').disabled=true;el('assignmentRound').disabled=true;el('assignmentBag').disabled=true;el('fixedBag').disabled=false;el('fixedBag').value=bag;filterOfficers();el('assignmentOfficer').value=officer;}
+<?php
+// Chuẩn bị dữ liệu phân công để lọc bì và cán bộ trên giao diện.
+$assignmentData = [];
+foreach ($rows as $r) {
+    $assignmentData[] = [$r['MaBi'], (string)$r['LanCham'], $r['MaCanBo'], $r['TrangThai']];
+}
+?>
+const assignments = <?= json_encode($assignmentData,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>;
+function el(id) {
+    return document.getElementById(id);
+}
+
+// Lọc cán bộ theo chuyên môn và phân công hiện có của bì.
+function filterOfficers() {
+    const subject = el('assignmentSubject');
+    const name = subject.selectedOptions[0]?.textContent.toLowerCase() || '';
+    const code = subject.value;
+    const bag = el('assignmentBag').value;
+    const names = [name, code.toLowerCase()];
+    if (code === 'ANH') {
+        names.push('tiếng anh');
+    } else if (code === 'VAN') {
+        names.push('văn');
+    }
+    for (const option of el('assignmentOfficer').options) {
+        if (!option.value) {
+            continue;
+        }
+        let used = false;
+        for (const assignment of assignments) {
+            if (assignment[0] === bag && assignment[2] === option.value &&
+                assignment[3] === 'DaPhanCong' &&
+                (!el('assignmentId').value || assignment[1] !== el('assignmentRound').value)) {
+                used = true;
+                break;
+            }
+        }
+        const unavailable = !names.includes(option.dataset.mon) || used;
+        option.hidden = unavailable;
+        option.disabled = unavailable;
+    }
+    el('assignmentOfficer').value = '';
+}
+
+// Lọc bì theo môn và vòng chấm đã chọn.
+function filterAssignment() {
+    const subject = el('assignmentSubject').value;
+    const round = el('assignmentRound').value;
+    for (const option of el('assignmentBag').options) {
+        if (!option.value) {
+            continue;
+        }
+        let used = false;
+        for (const assignment of assignments) {
+            if (assignment[0] === option.value && assignment[1] === round && assignment[3] === 'DaPhanCong') {
+                used = true;
+                break;
+            }
+        }
+        const unavailable = option.dataset.subject !== subject || used;
+        option.hidden = unavailable;
+        option.disabled = unavailable;
+    }
+    el('assignmentBag').value = '';
+    filterOfficers();
+}
+
+function newAssignment() {
+    el('assignmentTitle').textContent = 'Thêm phân công';
+    el('assignmentId').value = '';
+    el('assignmentSubject').disabled = false;
+    el('assignmentRound').disabled = false;
+    el('assignmentBag').disabled = false;
+    el('fixedBag').disabled = true;
+    el('assignmentSubject').value = '';
+    el('assignmentRound').value = '1';
+    filterAssignment();
+    openModal('assignmentModal');
+}
+
+function editAssignment(btn) {
+    const [id, bag, officer, round] = JSON.parse(btn.dataset.row);
+    newAssignment();
+    el('assignmentTitle').textContent = 'Chỉnh sửa phân công';
+    el('assignmentId').value = id;
+    let option = null;
+    for (const item of el('assignmentBag').options) {
+        if (item.value === bag) {
+            option = item;
+            break;
+        }
+    }
+    if (!option) {
+        closeModal('assignmentModal');
+        return;
+    }
+    el('assignmentSubject').value = option.dataset.subject;
+    el('assignmentRound').value = round;
+    option.disabled = false;
+    option.hidden = false;
+    el('assignmentBag').value = bag;
+    el('assignmentSubject').disabled = true;
+    el('assignmentRound').disabled = true;
+    el('assignmentBag').disabled = true;
+    el('fixedBag').disabled = false;
+    el('fixedBag').value = bag;
+    filterOfficers();
+    el('assignmentOfficer').value = officer;
+}
 function showAssignment(btn) {
     const data = JSON.parse(btn.dataset.row);
     for (const key of ['name','code','unit','specialty','position','bag','subject','round','status']) {

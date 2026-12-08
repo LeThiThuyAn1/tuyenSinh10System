@@ -35,17 +35,25 @@ class MXetTuyen {
             $sql .= " AND kq.KetQua LIKE :KetQua";
             $params['KetQua'] = $filter['KetQua']==='TrungTuyen' ? 'TrungTuyen%' : $filter['KetQua'];
         }
-        if (!empty($filter['BoSung'])) $sql .= " AND (kq.KetQua='KhongTrungTuyen' OR xn.TrangThaiXacNhan='KhongNhapHoc')";
-        if (!empty($filter['PublishedOnly'])) $sql .= " AND kq.TrangThaiCongBo='DaCongBo'";
+        if (!empty($filter['BoSung'])) {
+            $sql .= " AND (kq.KetQua='KhongTrungTuyen' OR xn.TrangThaiXacNhan='KhongNhapHoc')";
+        }
+        if (!empty($filter['PublishedOnly'])) {
+            $sql .= " AND kq.TrangThaiCongBo='DaCongBo'";
+        }
         $sql .= " ORDER BY kq.DiemXetTuyen DESC, ts.HoTen ASC";
-        if (isset($filter['Page'])) $sql .= ' LIMIT 20 OFFSET '.((max(1,(int)$filter['Page'])-1)*20);
+        if (isset($filter['Page'])) {
+            $sql .= ' LIMIT 20 OFFSET '.((max(1,(int)$filter['Page'])-1)*20);
+        }
         $stmt = $con->prepare($sql);
         $stmt->execute($params);
         return $stmt->fetchAll();
     }
 
     public function countResults() {
-        $p=new Connect();$con=$p->connect();return $con?(int)$con->query('SELECT COUNT(*) FROM KetQuaXetTuyen')->fetchColumn():0;
+        $p=new Connect();
+        $con=$p->connect();
+        return $con?(int)$con->query('SELECT COUNT(*) FROM KetQuaXetTuyen')->fetchColumn():0;
     }
 
     public function getResultByCandidateId($maThiSinh) {
@@ -65,6 +73,43 @@ class MXetTuyen {
         return $stmt->fetch() ?: null;
     }
 
+    // Kiểm tra trước khi chạy, chỉ đọc dữ liệu và không thay đổi thuật toán.
+    public function admissionChecklist() {
+        $con = (new Connect())->connect();
+        if (!$con) {
+            return null;
+        }
+        try {
+            $enrolled = $con->query("SELECT COUNT(*) FROM XacNhanNhapHoc WHERE TrangThaiXacNhan='DaNhapHoc'")->fetchColumn();
+            $published = $con->query("SELECT COUNT(*) FROM KetQuaXetTuyen WHERE TrangThaiCongBo='DaCongBo'")->fetchColumn();
+            $wishes = $con->query("SELECT COUNT(*) FROM NguyenVong WHERE TrangThai='HopLe'")->fetchColumn();
+            $schools = $con->query("SELECT t.MaTruong,c.SoLuong AS ChiTieu FROM TruongTHPT t
+                JOIN ChiTieuTuyenSinh c ON t.MaTruong=c.MaTruong AND c.LoaiDien='Thuong' AND c.TrangThai='HieuLuc'
+                WHERE t.TrangThaiHoatDong='HoatDong' AND c.NamHoc=(SELECT MAX(c2.NamHoc) FROM ChiTieuTuyenSinh c2 WHERE c2.MaTruong=t.MaTruong AND c2.LoaiDien='Thuong' AND c2.TrangThai='HieuLuc')
+                ORDER BY t.MaTruong")->fetch();
+            $candidates = $con->query("SELECT ts.MaThiSinh,hs.SoBaoDanh,hs.DiemUuTien,hs.DiemTrungBinhLop9,
+                SUM(bt.DiemSo*m.HeSo) AS TongDiemMon,
+                MAX(CASE WHEN b.MaMonThi='TOAN' THEN bt.DiemSo END) AS DiemToan,
+                MAX(CASE WHEN b.MaMonThi='VAN' THEN bt.DiemSo END) AS DiemVan
+                FROM ThiSinh ts JOIN HoSoThiSinh hs ON ts.MaThiSinh=hs.MaThiSinh
+                JOIN BaiThi bt ON hs.SoBaoDanh=bt.SoBaoDanh JOIN BiBaiThi b ON bt.MaBi=b.MaBi
+                JOIN MonThi m ON b.MaMonThi=m.MaMonThi
+                WHERE hs.DangKyDuThi=1 AND hs.TrangThaiHoSo='DaDuyet' AND b.MaMonThi IN ('TOAN','VAN','ANH')
+                GROUP BY ts.MaThiSinh,hs.SoBaoDanh,hs.DiemUuTien,hs.DiemTrungBinhLop9
+                HAVING COUNT(*)=3 AND COUNT(DISTINCT b.MaMonThi)=3 AND MIN(bt.DiemSo)>0
+                    AND MAX(bt.DiemSo)<=10 AND SUM(bt.TrangThaiNhapDiem='KhopDiem')=3")->fetch();
+            return [
+                'Chưa có thí sinh xác nhận nhập học' => (int) $enrolled === 0,
+                'Kết quả chưa được công bố' => (int) $published === 0,
+                'Có nguyện vọng hợp lệ' => (int) $wishes > 0,
+                'Có trường THPT và chỉ tiêu hợp lệ' => (bool) $schools,
+                'Có thí sinh đủ điều kiện xét tuyển' => (bool) $candidates
+            ];
+        } catch (Exception $e) {
+            return null;
+        }
+    }
+
     public function runAutomatedAdmission($actor = null) {
         $p = new Connect();
         $con = $p->connect();
@@ -76,7 +121,15 @@ class MXetTuyen {
             $con->beginTransaction();
 
             $con->query('SELECT MaKy FROM KyTuyenSinh FOR UPDATE')->fetchAll();
-            if ($con->query("SELECT COUNT(*) FROM XacNhanNhapHoc WHERE TrangThaiXacNhan='DaNhapHoc'")->fetchColumn()>0) throw new RuntimeException('Đã có thí sinh nhập học; không thể ghi lại kết quả chính thức.');
+            if ($con->query("SELECT COUNT(*) FROM XacNhanNhapHoc WHERE TrangThaiXacNhan='DaNhapHoc'")->fetchColumn()>0) {
+                throw new RuntimeException('Đã có thí sinh nhập học; không thể ghi lại kết quả chính thức.');
+            }
+            if ($con->query("SELECT COUNT(*) FROM KetQuaXetTuyen WHERE TrangThaiCongBo='DaCongBo'")->fetchColumn()>0) {
+                throw new RuntimeException('Kết quả đã công bố; không thể chạy lại xét tuyển.');
+            }
+            if (!$con->query("SELECT COUNT(*) FROM NguyenVong WHERE TrangThai='HopLe'")->fetchColumn()) {
+                throw new RuntimeException('Chưa có dữ liệu nguyện vọng hợp lệ.');
+            }
             $sqlScores="SELECT ts.MaThiSinh,hs.SoBaoDanh,hs.DiemUuTien,hs.DiemTrungBinhLop9,
                 SUM(bt.DiemSo*m.HeSo) AS TongDiemMon,
                 MAX(CASE WHEN b.MaMonThi='TOAN' THEN bt.DiemSo END) AS DiemToan,
@@ -88,26 +141,34 @@ class MXetTuyen {
                 GROUP BY ts.MaThiSinh,hs.SoBaoDanh,hs.DiemUuTien,hs.DiemTrungBinhLop9
                 HAVING COUNT(*)=3 AND COUNT(DISTINCT b.MaMonThi)=3 AND MIN(bt.DiemSo)>0
                     AND MAX(bt.DiemSo)<=10 AND SUM(bt.TrangThaiNhapDiem='KhopDiem')=3";
-            $candidateScores=$con->query($sqlScores)->fetchAll();$scoresMap=[];$candidateMap=[];
+            // Chuẩn bị dữ liệu đầu vào cho thuật toán xét tuyển có sẵn.
+            $candidateScores = $con->query($sqlScores)->fetchAll();
+            $scoresMap = [];
+            $candidateMap = [];
             foreach ($candidateScores as $candidate) {
                 $candidate['Diem']=round((float)$candidate['TongDiemMon']+(float)$candidate['DiemUuTien'],2);
-                $scoresMap[$candidate['MaThiSinh']]=$candidate['Diem'];$candidateMap[$candidate['MaThiSinh']]=$candidate;
+                $scoresMap[$candidate['MaThiSinh']] = $candidate['Diem'];
+                $candidateMap[$candidate['MaThiSinh']] = $candidate;
             }
             $schools=$con->query("SELECT t.MaTruong,c.SoLuong AS ChiTieu FROM TruongTHPT t
                 JOIN ChiTieuTuyenSinh c ON t.MaTruong=c.MaTruong AND c.LoaiDien='Thuong' AND c.TrangThai='HieuLuc'
                 WHERE t.TrangThaiHoatDong='HoatDong' AND c.NamHoc=(SELECT MAX(c2.NamHoc) FROM ChiTieuTuyenSinh c2 WHERE c2.MaTruong=t.MaTruong AND c2.LoaiDien='Thuong' AND c2.TrangThai='HieuLuc')
                 ORDER BY t.MaTruong")->fetchAll();
-            if (!$schools || !$candidateScores) throw new RuntimeException('Chưa có trường/chỉ tiêu hoặc thí sinh đủ điều kiện xét tuyển.');
+            if (!$schools || !$candidateScores) {
+                throw new RuntimeException('Chưa có trường/chỉ tiêu hoặc thí sinh đủ điều kiện xét tuyển.');
+            }
             $wishes=$con->query("SELECT * FROM NguyenVong WHERE TrangThai='HopLe' ORDER BY ThuTuNguyenVong")->fetchAll();
-            $algorithm=new MThuatToanXetTuyen();$selection=$algorithm->run($schools,$candidateMap,$wishes);
-            $admittedCandidates=$selection['admitted'];$schoolCutoffs=$selection['cutoffs'];
+            // Gọi thuật toán hiện tại, không thay đổi cách xét tuyển.
+            $algorithm = new MThuatToanXetTuyen();
+            $selection = $algorithm->run($schools, $candidateMap, $wishes);
+            $admittedCandidates = $selection['admitted'];
+            $schoolCutoffs = $selection['cutoffs'];
 
             // 4. Lưu lại Kết quả xét tuyển vào KetQuaXetTuyen
             $con->exec("DELETE FROM KetQuaXetTuyen");
             $stmtKQ = $con->prepare("INSERT INTO KetQuaXetTuyen (MaKetQuaXetTuyen, MaThiSinh, MaTruong, MaNguyenVong, DiemXetTuyen, KetQua, TrangThaiDuyet, TrangThaiCongBo, NgayCongBo, DotXetTuyen)
                                     VALUES (:MaKQ, :MaTS, :MaTruong, :MaNV, :Diem, :KetQua, 'ChoDuyet', 'ChuaCongBo', NULL, 'ChinhThuc')");
 
-            $idx = 1;
             // Lưu thí sinh trúng tuyển
             foreach ($admittedCandidates as $tsId => $info) {
                 $kqCode = 'TrungTuyenNV' . $info['NV'];
@@ -162,7 +223,8 @@ class MXetTuyen {
                 }
             }
 
-            $log=new MNhatKy();$log->log('ChayXetTuyen', $actor, 'XetTuyen', 'ChinhThuc', null, ['TrungTuyen'=>count($admittedCandidates),'ConTrong'=>$selection['remaining']], 'Tạo kết quả tạm');
+            $log=new MNhatKy();
+            $log->log('ChayXetTuyen', $actor, 'XetTuyen', 'ChinhThuc', null, ['TrungTuyen'=>count($admittedCandidates),'ConTrong'=>$selection['remaining']], 'Tạo kết quả tạm');
             $con->commit();
             return ['success' => true, 'totalAdmitted' => count($admittedCandidates)];
         } catch (Exception $e) {
@@ -172,14 +234,28 @@ class MXetTuyen {
     }
 
     public function approveResults($actor) {
-        $p=new Connect();$con=$p->connect();if (!$con) return false;
+        $p=new Connect();
+        $con=$p->connect();
+        if (!$con) {
+            return false;
+        }
         try {
-            $con->beginTransaction();$con->query('SELECT MaKy FROM KyTuyenSinh FOR UPDATE')->fetchAll();
-            if (!$con->query('SELECT COUNT(*) FROM KetQuaXetTuyen')->fetchColumn()) throw new RuntimeException('Chưa có kết quả.');
+            $con->beginTransaction();
+            $con->query('SELECT MaKy FROM KyTuyenSinh FOR UPDATE')->fetchAll();
+            if (!$con->query('SELECT COUNT(*) FROM KetQuaXetTuyen')->fetchColumn()) {
+                throw new RuntimeException('Chưa có kết quả.');
+            }
             $con->exec("UPDATE KetQuaXetTuyen SET TrangThaiDuyet='DaDuyet' WHERE TrangThaiCongBo='ChuaCongBo'");
-            $log=new MNhatKy();$log->log('DuyetKetQua',$actor,'XetTuyen','ChinhThuc','ChoDuyet','DaDuyet','Phê duyệt kết quả tạm');
-            $con->commit();return true;
-        } catch (Exception $e) {if ($con->inTransaction()) $con->rollBack();return false;}
+            $log=new MNhatKy();
+            $log->log('DuyetKetQua',$actor,'XetTuyen','ChinhThuc','ChoDuyet','DaDuyet','Phê duyệt kết quả tạm');
+            $con->commit();
+            return true;
+        } catch (Exception $e) {
+            if ($con->inTransaction()) {
+                $con->rollBack();
+            }
+            return false;
+        }
     }
     public function publishResults($actor = null) {
         $p=new Connect();$con=$p->connect();if (!$con) return false;
