@@ -71,13 +71,17 @@ class CAdmin extends CBase {
                 'MaDonVi' => trim($_POST['unit_id'] ?? ''),
                 'ChucVuCongTac' => trim($_POST['position'] ?? ''),
                 'MonGiangDay' => trim($_POST['subject'] ?? ''),
+                'VaiTro' => trim($_POST['role'] ?? ''),
+                'QuyenTruyCap' => trim($_POST['permissions'] ?? 'ALL'),
+                'TenDangNhap' => trim($_POST['username'] ?? ''),
+                'MatKhau' => trim($_POST['password'] ?? '123'),
                 'Email' => trim($_POST['email'] ?? ''),
                 'Sdt' => trim($_POST['phone'] ?? '')
             ];
 
-            $res = $pCanBo->createStaffProfile($data);
+            $res = $pCanBo->createStaffWithAccount($data);
             if ($res['success']) {
-                $pNhatKy->log('ThemNhanSu', $user['MaTaiKhoan'], 'CanBo', $res['MaCanBo'], null, $data['HoTen'], 'Thêm mới nhân sự');
+                $pNhatKy->log('ThemNhanSu', $user['MaTaiKhoan'], 'CanBo', $res['MaCanBo'], null, $data['HoTen'] . ' (' . $data['VaiTro'] . ')', 'Thêm mới nhân sự');
                 $this->setFlash('success', $res['message']);
             } else {
                 $this->setFlash('danger', $res['message']);
@@ -97,14 +101,16 @@ class CAdmin extends CBase {
                 'MaDonVi' => trim($_POST['unit_id'] ?? ''),
                 'ChucVuCongTac' => trim($_POST['position'] ?? ''),
                 'MonGiangDay' => trim($_POST['subject'] ?? ''),
+                'VaiTro' => trim($_POST['role'] ?? ''),
+                'QuyenTruyCap' => trim($_POST['permissions'] ?? 'ALL'),
                 'Email' => trim($_POST['email'] ?? ''),
                 'Sdt' => trim($_POST['phone'] ?? ''),
                 'TrangThai' => trim($_POST['status'] ?? 'SanSang')
             ];
 
-            $res = $pCanBo->updateStaffProfile($maCanBo, $data);
+            $res = $pCanBo->updateStaffWithAccount($maCanBo, $data);
             if ($res['success']) {
-                $pNhatKy->log('CapNhatNhanSu', $user['MaTaiKhoan'], 'CanBo', $maCanBo, null, $data['HoTen'], 'Cập nhật thông tin nhân sự');
+                $pNhatKy->log('CapNhatNhanSu', $user['MaTaiKhoan'], 'CanBo', $maCanBo, null, $data['HoTen'] . ' (' . $data['VaiTro'] . ')', 'Cập nhật thông tin nhân sự');
                 $this->setFlash('success', $res['message']);
             } else {
                 $this->setFlash('danger', $res['message']);
@@ -179,16 +185,29 @@ class CAdmin extends CBase {
             $this->setFlash($ok?'success':'danger',$ok?'Đã cập nhật vai trò tài khoản.':'Không cập nhật được tài khoản này.');
             $this->redirect('admin','users',['section'=>'accounts','account_group'=>'staff']);
         }
-        $this->redirect('admin', 'users', ['section'=>'accounts']);
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $maCanBo = trim($_POST['staff_id'] ?? '');
+            $vaiTro = trim($_POST['role'] ?? '');
+            $quyen = trim($_POST['permissions'] ?? 'ALL');
+
+            $res = $pCanBo->assignRole($maCanBo, $vaiTro, $quyen);
+            if ($res['success']) {
+                $pNhatKy->log('PhanQuyenNhanSu', $user['MaTaiKhoan'], 'CanBo', $maCanBo, null, $vaiTro . ' / ' . $quyen, 'Phân quyền nhân sự');
+                $this->setFlash('success', $res['message']);
+            } else {
+                $this->setFlash('danger', $res['message']);
+            }
+        }
+        $this->redirect('admin', 'users');
     }
 
     public function downloadUserTemplate() {
         $this->requireAuth(['Admin']);
         $excel = new MExcel();
         $excel->download('mau_nhap_nhan_su', [
-            ['HoTen','MaDonVi','ChucVuCongTac','MonGiangDay','Email','Sdt'],
-            ['Nguyễn Thị Lan','THPT-01','Thư ký hội đồng','Toán','lan@example.test','0912345001'],
-            ['Trần Văn Bình','SO-TPHCM','Chuyên viên khảo thí','Ngữ Văn','binh@example.test','0912345002']
+            ['HoTen','MaDonVi','ChucVuCongTac','MonGiangDay','VaiTro','TenDangNhap','Email','Sdt'],
+            ['Nguyễn Thị Lan','THPT-01','Thư ký hội đồng','Toán','ThuKyCoiThi','lan_nguyen_ct','lan@example.test','0912345001'],
+            ['Trần Văn Bình','SO-TPHCM','Chuyên viên khảo thí','Ngữ Văn','ThuKyPhucKhao','binh_tran_pk','binh@example.test','0912345002']
         ]);
     }
 
@@ -203,7 +222,7 @@ class CAdmin extends CBase {
 
         try {
             $excel = new MExcel();
-            $rows = $excel->read($_FILES['staff_file'], ['HoTen','MaDonVi','ChucVuCongTac','MonGiangDay','Email','Sdt']);
+            $rows = $excel->read($_FILES['staff_file'], ['HoTen','MaDonVi','ChucVuCongTac','MonGiangDay','VaiTro','TenDangNhap','Email','Sdt']);
         } catch (Exception $e) {
             $this->setFlash('danger', $e->getMessage());
             $this->redirect('admin', 'users');
@@ -224,17 +243,22 @@ class CAdmin extends CBase {
                 'MaDonVi' => trim((string)($r[1] ?? '')),
                 'ChucVuCongTac' => trim((string)($r[2] ?? '')),
                 'MonGiangDay' => trim((string)($r[3] ?? '')),
-                'Email' => trim((string)($r[4] ?? '')),
-                'Sdt' => trim((string)($r[5] ?? '')),
+                'VaiTro' => trim((string)($r[4] ?? '')),
+                'TenDangNhap' => trim((string)($r[5] ?? '')),
+                'Email' => trim((string)($r[6] ?? '')),
+                'Sdt' => trim((string)($r[7] ?? '')),
+                'MatKhau' => '123',
+                'QuyenTruyCap' => 'ALL'
             ];
 
-            $res = $pCanBo->createStaffProfile($data);
+            $res = $pCanBo->createStaffWithAccount($data);
             if ($res['success']) {
                 $successCount++;
             } else {
                 $errorRows[] = [
                     'line' => $i + 1,
                     'fullname' => $data['HoTen'],
+                    'username' => $data['TenDangNhap'],
                     'reason' => $res['message']
                 ];
             }

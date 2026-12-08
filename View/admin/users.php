@@ -32,10 +32,10 @@ $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyCha
 <?php else: ?>
 <div class="card">
     <div class="card-header">
-        <h3 class="card-title"><span class="ui-icon icon-users" aria-hidden="true"></span> Quản lý nhân sự</h3>
+        <h3 class="card-title"><span class="ui-icon icon-users" aria-hidden="true"></span> Quản Lý Nhân Sự</h3>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="btn btn-outline btn-sm" onclick="openModal('modalImportStaff')"><span class="ui-icon icon-download" aria-hidden="true"></span> Nhập danh sách</button>
-            <button type="button" class="btn btn-primary btn-sm" onclick="openModal('modalAddStaff')">+ Thêm nhân sự</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openModal('modalImportStaff')"><span class="ui-icon icon-download" aria-hidden="true"></span> Nhập Danh Sách</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="openModal('modalAddStaff')">+ Thêm Mới Nhân Sự</button>
         </div>
     </div>
 
@@ -64,7 +64,8 @@ $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyCha
                 <thead>
                     <tr>
                         <th>Dòng</th>
-                        <th>Họ tên</th>
+                        <th>Họ Tên</th>
+                        <th>Tên Đăng Nhập</th>
                         <th>Lỗi Chi Tiết</th>
                     </tr>
                 </thead>
@@ -73,6 +74,7 @@ $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyCha
                     <tr>
                         <td><strong>#<?= intval($err['line']) ?></strong></td>
                         <td><?= htmlspecialchars($err['fullname']) ?></td>
+                        <td><code><?= htmlspecialchars($err['username']) ?></code></td>
                         <td style="color: #b91c1c;"><?= htmlspecialchars($err['reason']) ?></td>
                     </tr>
                     <?php endforeach; ?>
@@ -87,18 +89,20 @@ $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyCha
             <thead>
                 <tr>
                     <th>Mã CB</th>
-                    <th>Họ tên</th>
-                    <th>Đơn vị công tác</th>
-                    <th>Chức vụ</th>
-                    <th>Tài khoản</th>
+                    <th>Họ Tên</th>
+                    <th>Đơn Vị Công Tác</th>
+                    <th>Chức Vụ</th>
+                    <th>Vai Trò / Quyền Hạn</th>
                     <th>Email / SĐT</th>
-                    <th>Trạng thái nhân sự</th>
-                    <th>Thao tác</th>
+                    <th>Trạng Thái</th>
+                    <th>Thao Tác</th>
                 </tr>
             </thead>
             <tbody>
                 <?php foreach ($staffList as $s): 
-                    $isActive = ($s['TrangThai'] !== 'KhongHoatDong');
+                    $isActive = ($s['TrangThai'] !== 'KhongHoatDong' && ($s['TrangThaiTaiKhoan'] ?? 'KichHoat') !== 'BiKhoa');
+                    $roleKey = $s['VaiTro'] ?? '';
+                    $roleLabel = $roleOptions[$roleKey] ?? ($roleKey ?: 'Chưa gán');
                 ?>
                 <tr>
                     <td><code><?= htmlspecialchars($s['MaCanBo']) ?></code></td>
@@ -116,15 +120,17 @@ $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyCha
                         <?php endif; ?>
                     </td>
                     <td>
-                        <?php if (!empty($s['MaTaiKhoan'])): ?><span class="badge badge-primary">Đã cấp</span><?php else: ?><span class="badge">Chưa cấp</span><?php endif; ?>
-                        
+                        <span class="badge badge-primary"><?= htmlspecialchars($roleLabel) ?></span>
+                        <?php if (!empty($s['QuyenTruyCap'])): ?>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Quyền: <?= htmlspecialchars($s['QuyenTruyCap']) ?></div>
+                        <?php endif; ?>
                     </td>
                     <td>
                         <div><?= htmlspecialchars($s['Email'] ?? '—') ?></div>
                         <div style="font-size: 12px; color: #64748b;"><?= htmlspecialchars($s['Sdt'] ?? '—') ?></div>
                     </td>
                     <td>
-                        <?php if ($s['TrangThai'] !== 'KhongHoatDong'): ?>
+                        <?php if ($isActive): ?>
                             <span class="badge badge-success">Hoạt động</span>
                         <?php else: ?>
                             <span class="badge badge-danger">Không hoạt động</span>
@@ -135,6 +141,10 @@ $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyCha
                             <button type="button" class="btn btn-outline btn-sm"
                                     onclick='openEditStaffModal(<?= json_encode($s, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>)'>
                                 <span class="ui-icon icon-edit" aria-hidden="true"></span> Chỉnh sửa
+                            </button>
+                            <button type="button" class="btn btn-primary btn-sm"
+                                    onclick='openAssignRoleModal(<?= json_encode($s, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>)'>
+                                <span class="ui-icon icon-key" aria-hidden="true"></span> Phân quyền
                             </button>
                             <?php if (($s['TenDangNhap'] ?? '') !== 'admin_system'): ?>
                                 <?php if ($isActive): ?>
@@ -164,11 +174,10 @@ $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyCha
 <div id="modalAddStaff" class="modal-overlay">
     <div class="modal-content">
         <div class="modal-header">
-            <h4><span class="ui-icon icon-plus" aria-hidden="true"></span> Thêm nhân sự</h4>
+            <h4><span class="ui-icon icon-plus" aria-hidden="true"></span> Thêm Mới Nhân Sự</h4>
             <button type="button" class="modal-close" onclick="closeModal('modalAddStaff')">&times;</button>
         </div>
         <form action="index.php?controller=admin&action=createUser" method="POST">
-            <p style="margin-bottom:14px;color:#64748b;">Thêm hồ sơ nhân sự. Tài khoản được cấp tại chức năng Quản lý tài khoản.</p>
             <div class="form-group">
                 <label class="form-label">Họ và tên (*)</label>
                 <input type="text" name="fullname" class="form-control" required data-validate="fullname" placeholder="Ví dụ: Nguyễn Văn An">
@@ -188,10 +197,28 @@ $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyCha
                     <input type="text" name="position" class="form-control" required placeholder="Ví dụ: Chuyên viên / Giáo viên">
                 </div>
             </div>
-            <div style="display: grid; grid-template-columns: 1fr; gap: 12px;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div class="form-group">
+                    <label class="form-label">Vai trò / Quyền hạn (*)</label>
+                    <select name="role" class="form-control" required>
+                        <?php foreach ($roleOptions as $rk => $rl): ?>
+                        <option value="<?= htmlspecialchars($rk) ?>"><?= htmlspecialchars($rl) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
                 <div class="form-group">
                     <label class="form-label">Môn giảng dạy</label>
                     <input type="text" name="subject" class="form-control" placeholder="Ví dụ: Toán, Ngữ Văn">
+                </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div class="form-group">
+                    <label class="form-label">Tên đăng nhập (*)</label>
+                    <input type="text" name="username" class="form-control" required data-validate="username" placeholder="Ví dụ: thuky_an">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Mật khẩu (*)</label>
+                    <input type="password" name="password" class="form-control" value="123" required data-validate="password">
                 </div>
             </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
@@ -206,7 +233,7 @@ $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyCha
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="closeModal('modalAddStaff')">Hủy bỏ</button>
-                <button type="submit" class="btn btn-primary">Lưu thông tin</button>
+                <button type="submit" class="btn btn-primary">Xác Nhận Lưu</button>
             </div>
         </form>
     </div>
@@ -216,7 +243,7 @@ $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyCha
 <div id="modalEditStaff" class="modal-overlay">
     <div class="modal-content">
         <div class="modal-header">
-            <h4><span class="ui-icon icon-edit" aria-hidden="true"></span> Chỉnh sửa thông tin nhân sự</h4>
+            <h4><span class="ui-icon icon-edit" aria-hidden="true"></span> Chỉnh Sửa Thông Tin Nhân Sự</h4>
             <button type="button" class="modal-close" onclick="closeModal('modalEditStaff')">&times;</button>
         </div>
         <form action="index.php?controller=admin&action=editUser" method="POST">
@@ -240,7 +267,15 @@ $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyCha
                     <input type="text" name="position" id="edit_position" class="form-control" required>
                 </div>
             </div>
-            <div style="display: grid; grid-template-columns: 1fr; gap: 12px;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div class="form-group">
+                    <label class="form-label">Vai trò / Quyền hạn (*)</label>
+                    <select name="role" id="edit_role" class="form-control" required>
+                        <?php foreach ($roleOptions as $rk => $rl): ?>
+                        <option value="<?= htmlspecialchars($rk) ?>"><?= htmlspecialchars($rl) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
                 <div class="form-group">
                     <label class="form-label">Môn giảng dạy</label>
                     <input type="text" name="subject" id="edit_subject" class="form-control">
@@ -265,7 +300,40 @@ $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyCha
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="closeModal('modalEditStaff')">Hủy bỏ</button>
-                <button type="submit" class="btn btn-primary">Lưu thông tin</button>
+                <button type="submit" class="btn btn-primary">Xác Nhận Lưu</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL PHÂN QUYỀN NHÂN SỰ (Alternative flow 3.3) -->
+<div id="modalAssignRole" class="modal-overlay">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h4><span class="ui-icon icon-key" aria-hidden="true"></span> Phân Quyền Nhân Sự</h4>
+            <button type="button" class="modal-close" onclick="closeModal('modalAssignRole')">&times;</button>
+        </div>
+        <form action="index.php?controller=admin&action=assignRole" method="POST">
+            <input type="hidden" name="staff_id" id="role_staff_id">
+            <p style="margin-bottom: 14px;">Nhân sự: <strong id="role_staff_name" style="color: var(--primary);"></strong></p>
+
+            <div class="form-group">
+                <label class="form-label">Vai trò / Quyền hạn (*)</label>
+                <select name="role" id="role_select" class="form-control" required>
+                    <?php foreach ($roleOptions as $rk => $rl): ?>
+                    <option value="<?= htmlspecialchars($rk) ?>"><?= htmlspecialchars($rl) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Phạm vi quyền truy cập</label>
+                <input type="text" name="permissions" id="role_permissions" class="form-control" placeholder="Ví dụ: EXAM_PROCTOR, GRADING_ENTRY, APPEAL_MANAGEMENT, ALL">
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal('modalAssignRole')">Hủy bỏ</button>
+                <button type="submit" class="btn btn-primary">Xác Nhận Phân Quyền</button>
             </div>
         </form>
     </div>
@@ -275,13 +343,13 @@ $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyCha
 <div id="modalImportStaff" class="modal-overlay">
     <div class="modal-content">
         <div class="modal-header">
-            <h4><span class="ui-icon icon-download" aria-hidden="true"></span> Nhập danh sách Nhân Sự Hàng Loạt</h4>
+            <h4><span class="ui-icon icon-download" aria-hidden="true"></span> Nhập Danh Sách Nhân Sự Hàng Loạt</h4>
             <button type="button" class="modal-close" onclick="closeModal('modalImportStaff')">&times;</button>
         </div>
         <form action="index.php?controller=admin&action=importUsers" method="POST" enctype="multipart/form-data">
             <div style="background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 14px; font-size: 13px;">
                 <p style="margin-top: 0; margin-bottom: 8px;">Tải lên file Excel (<code>.xlsx</code>) hoặc CSV (<code>.csv</code>) theo mẫu quy định gồm các cột:</p>
-                <code>HoTen, MaDonVi, ChucVuCongTac, MonGiangDay, Email, Sdt</code>
+                <code>HoTen, MaDonVi, ChucVuCongTac, MonGiangDay, VaiTro, TenDangNhap, Email, Sdt</code>
                 <div style="margin-top: 10px;">
                     <a href="index.php?controller=admin&action=downloadUserTemplate" class="btn btn-outline btn-sm"><span class="ui-icon icon-file" aria-hidden="true"></span> Tải mẫu Excel (.xlsx)</a>
                 </div>
@@ -294,7 +362,7 @@ $accountRoles=$roleOptions;unset($accountRoles['Admin']);$accountRoles['ThuKyCha
 
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="closeModal('modalImportStaff')">Hủy bỏ</button>
-                <button type="submit" class="btn btn-primary">Tải Lên & Nhập danh sách</button>
+                <button type="submit" class="btn btn-primary">Tải Lên & Nhập Danh Sách</button>
             </div>
         </form>
     </div>
@@ -306,6 +374,7 @@ function openEditStaffModal(staff) {
     document.getElementById('edit_fullname').value = staff.HoTen || '';
     document.getElementById('edit_unit_id').value = staff.MaDonVi || '';
     document.getElementById('edit_position').value = staff.ChucVuCongTac || '';
+    document.getElementById('edit_role').value = staff.VaiTro || 'ThuKyCoiThi';
     document.getElementById('edit_subject').value = staff.MonGiangDay || '';
     document.getElementById('edit_email').value = staff.Email || '';
     document.getElementById('edit_phone').value = staff.Sdt || '';
@@ -313,9 +382,13 @@ function openEditStaffModal(staff) {
     openModal('modalEditStaff');
 }
 
-
+function openAssignRoleModal(staff) {
+    document.getElementById('role_staff_id').value = staff.MaCanBo || '';
+    document.getElementById('role_staff_name').textContent = staff.HoTen || '';
+    document.getElementById('role_select').value = staff.VaiTro || 'ThuKyCoiThi';
+    document.getElementById('role_permissions').value = staff.QuyenTruyCap || 'ALL';
+    openModal('modalAssignRole');
+}
 </script>
 
 <?php endif; ?>
-
-

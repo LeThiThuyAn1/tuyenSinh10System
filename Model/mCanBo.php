@@ -88,7 +88,7 @@ class MCanBo {
         return $stmt->fetch() ?: null;
     }
 
-    public function validateStaffData($data, $isUpdate = false, $excludeMaCanBo = null, $excludeMaTaiKhoan = null, $profileOnly = false) {
+    public function validateStaffData($data, $isUpdate = false, $excludeMaCanBo = null, $excludeMaTaiKhoan = null) {
         $p = new Connect();
         $con = $p->connect();
         $errors = [];
@@ -116,11 +116,11 @@ class MCanBo {
         }
 
         $validRoles = array_keys($this->getRoleOptions());
-        if (!$profileOnly && ($vaiTro === '' || !in_array($vaiTro, $validRoles, true))) {
+        if ($vaiTro === '' || !in_array($vaiTro, $validRoles, true)) {
             $errors[] = 'Vai trò/Quyền hạn không hợp lệ.';
         }
 
-        if (!$profileOnly && !$isUpdate && $username === '') {
+        if (!$isUpdate && $username === '') {
             $errors[] = 'Tên đăng nhập không được để trống.';
         } elseif ($username !== '' && !preg_match('/^[a-zA-Z0-9_]{3,30}$/', $username)) {
             $errors[] = 'Tên đăng nhập phải từ 3 đến 30 ký tự (chữ, số hoặc dấu gạch dưới).';
