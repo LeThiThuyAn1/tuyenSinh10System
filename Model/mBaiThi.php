@@ -4,9 +4,20 @@ require_once("Model/mNhatKy.php");
 
 class MBaiThi {
     public function bagStats() {
-        $con=(new Connect())->connect();if(!$con)return [];
-        $rows=$con->query("SELECT MaBi,COUNT(*) total,SUM(DiemSo IS NOT NULL AND TrangThaiNhapDiem='KhopDiem') done FROM BaiThi GROUP BY MaBi")->fetchAll();
-        return array_column($rows,null,'MaBi');
+        $con = (new Connect())->connect();
+        if (!$con) {
+            return [];
+        }
+        $sql = "SELECT MaBi, COUNT(*) total,
+                SUM(DiemSo IS NOT NULL AND TrangThaiNhapDiem='KhopDiem') done,
+                SUM(CASE WHEN TrangThaiNhapDiem='LechDiem' AND DiemSo IS NULL THEN 1 ELSE 0 END) pendingThird
+                FROM BaiThi GROUP BY MaBi";
+        $rows = $con->query($sql)->fetchAll();
+        $stats = [];
+        foreach ($rows as $row) {
+            $stats[$row['MaBi']] = $row;
+        }
+        return $stats;
     }
     public function getAllSubjects() {
         $p = new Connect();
@@ -105,7 +116,9 @@ public function countExams(
     $p = new Connect();
     $con = $p->connect();
 
-    if (!$con) return 0;
+    if (!$con) {
+        return 0;
+    }
 
     [$where, $params] = $this->examFilter(
         $bagIds, $bag, $keyword, $mode
@@ -130,7 +143,9 @@ public function getAllExamsWithPhach(
     $p = new Connect();
     $con = $p->connect();
 
-    if (!$con) return [];
+    if (!$con) {
+        return [];
+    }
 
     [$where, $params] = $this->examFilter(
         $bagIds, $bag, $keyword, $mode
@@ -176,7 +191,9 @@ public function getAllExamsWithPhach(
 
     public function findExam($id) {
         $p = new Connect(); $con = $p->connect();
-        if (!$con) return null;
+        if (!$con) {
+            return null;
+        }
         $stmt = $con->prepare("SELECT bt.*, b.MaMonThi FROM BaiThi bt JOIN BiBaiThi b ON bt.MaBi=b.MaBi WHERE bt.MaBaiThi=:id");
         $stmt->execute(['id'=>$id]);
         return $stmt->fetch() ?: null;
@@ -189,14 +206,25 @@ public function getAllExamsWithPhach(
 
     public function updateScore($maBaiThi, $score1, $score2, $score3 = null, $reason = '', $actor = null, $mode = 'adjust') {
         $p = new Connect(); $con = $p->connect();
-        if (!$con || trim($reason) === '') return false;
-        foreach ([$score1,$score2] as $score) {
-            if (!is_numeric($score) || $score < 0 || $score > 10) return false;
+        if (!$con || trim($reason) === '') {
+            return false;
         }
-        if ($score3 !== null && $score3 !== '' && (!is_numeric($score3) || $score3 < 0 || $score3 > 10)) return false;
+        foreach ([$score1,$score2] as $score) {
+            if (!is_numeric($score) || $score < 0 || $score > 10) {
+                return false;
+            }
+        }
+        if ($score3 !== null && $score3 !== '' && (!is_numeric($score3) || $score3 < 0 || $score3 > 10)) {
+            return false;
+        }
         $s1 = (float) $score1; $s2 = (float) $score2;
-        $s3 = $score3 === null || $score3 === '' ? null : (float) $score3;
-        if (!in_array($mode,['input','third','adjust'],true) || (round(abs($s1-$s2), 2)<=0.5 && $s3!==null)) return false;
+        $s3 = null;
+        if ($score3 !== null && $score3 !== '') {
+            $s3 = (float)$score3;
+        }
+        if (!in_array($mode,['input','third','adjust'],true) || (round(abs($s1-$s2), 2)<=0.5 && $s3!==null)) {
+            return false;
+        }
         $status = 'KhopDiem';
         $final = round(($s1+$s2)/2, 2);
         if (round(abs($s1-$s2), 2) > 0.5) {
@@ -205,17 +233,29 @@ public function getAllExamsWithPhach(
         }
         try {
             $ownTransaction = !$con->inTransaction();
-            if ($ownTransaction) $con->beginTransaction();
+            if ($ownTransaction) {
+                $con->beginTransaction();
+            }
             $stmt = $con->prepare("SELECT bt.*, m.MaMonThi, m.TrangThaiKhoaDiem, b.TrangThaiPhach FROM BaiThi bt
                 JOIN BiBaiThi b ON bt.MaBi=b.MaBi JOIN MonThi m ON b.MaMonThi=m.MaMonThi
                 WHERE bt.MaBaiThi=:id FOR UPDATE");
             $stmt->execute(['id'=>$maBaiThi]);
             $old = $stmt->fetch();
-            if (!$old || $old['TrangThaiPhach']!=='DaDanhPhach' || empty($old['MaPhach']) || strpos($old['MaPhach'],'CHUA-')===0 || $old['TrangThaiKhoaDiem'] === 'DaKhoa') throw new RuntimeException('Môn đã khóa hoặc bài thi không tồn tại.');
-            if ($mode === 'input' && ($old['DiemVong1'] !== null || $old['DiemVong2'] !== null || $old['DiemSo'] !== null)) throw new RuntimeException('Bài đã có điểm.');
-            if ($mode === 'adjust' && $old['DiemSo'] === null) throw new RuntimeException('Bài chưa có điểm kết luận.');
-            if ($mode === 'third' && ($old['TrangThaiNhapDiem'] !== 'LechDiem' || $s3 === null || (float)$old['DiemVong1'] !== $s1 || (float)$old['DiemVong2'] !== $s2)) throw new RuntimeException('Chỉ bổ sung vòng 3 cho bài lệch điểm.');
-            if ($old['DiemSo'] !== null && $final === null) throw new RuntimeException('Không được xóa điểm kết luận khi điều chỉnh.');
+            if (!$old || $old['TrangThaiPhach']!=='DaDanhPhach' || empty($old['MaPhach']) || strpos($old['MaPhach'],'CHUA-')===0 || $old['TrangThaiKhoaDiem'] === 'DaKhoa') {
+                throw new RuntimeException('Môn đã khóa hoặc bài thi không tồn tại.');
+            }
+            if ($mode === 'input' && ($old['DiemVong1'] !== null || $old['DiemVong2'] !== null || $old['DiemSo'] !== null)) {
+                throw new RuntimeException('Bài đã có điểm.');
+            }
+            if ($mode === 'adjust' && $old['DiemSo'] === null) {
+                throw new RuntimeException('Bài chưa có điểm kết luận.');
+            }
+            if ($mode === 'third' && ($old['TrangThaiNhapDiem'] !== 'LechDiem' || $s3 === null || (float)$old['DiemVong1'] !== $s1 || (float)$old['DiemVong2'] !== $s2)) {
+                throw new RuntimeException('Chỉ bổ sung vòng 3 cho bài lệch điểm.');
+            }
+            if ($old['DiemSo'] !== null && $final === null) {
+                throw new RuntimeException('Không được xóa điểm kết luận khi điều chỉnh.');
+            }
             $stmt = $con->prepare("UPDATE BaiThi SET DiemVong1=:s1,DiemVong2=:s2,DiemVong3=:s3,
                 DiemSo=:final,TrangThaiNhapDiem=:status,ThoiGianNhapDiem=NOW(),ThoiGianCapNhat=NOW() WHERE MaBaiThi=:id");
             $stmt->execute(['s1'=>$s1,'s2'=>$s2,'s3'=>$s3,'final'=>$final,'status'=>$status,'id'=>$maBaiThi]);
@@ -229,37 +269,80 @@ public function getAllExamsWithPhach(
             $log->log('NhapDieuChinhDiem',$actor,'BaiThi',$maBaiThi,
                 ['V1'=>$old['DiemVong1'],'V2'=>$old['DiemVong2'],'V3'=>$old['DiemVong3'],'Diem'=>$old['DiemSo']],
                 ['V1'=>$s1,'V2'=>$s2,'V3'=>$s3,'Diem'=>$final,'TrangThai'=>$status],$reason);
-            if ($ownTransaction) $con->commit();
+            if ($ownTransaction) {
+                $con->commit();
+            }
             return true;
         } catch (Exception $e) {
-            if (!empty($ownTransaction) && $con->inTransaction()) $con->rollBack();
+            if (!empty($ownTransaction) && $con->inTransaction()) {
+                $con->rollBack();
+            }
             return false;
         }
     }
 
     public function refreshProgress($subject) {
-        $p=new Connect();$con=$p->connect();if (!$con) return false;
-        $stmt=$con->prepare("SELECT COUNT(*) AS Total,SUM(bt.DiemSo IS NOT NULL AND bt.TrangThaiNhapDiem='KhopDiem') AS Done FROM BaiThi bt JOIN BiBaiThi b ON bt.MaBi=b.MaBi WHERE b.MaMonThi=:id");$stmt->execute(['id'=>$subject]);$count=$stmt->fetch();
-        $progress=$count['Total']?round(100*(int)$count['Done']/(int)$count['Total'],2):0;
-        $stmt=$con->prepare('UPDATE MonThi SET TienDoNhapDiem=:progress WHERE MaMonThi=:id');$stmt->execute(['progress'=>$progress,'id'=>$subject]);
-        $stmt=$con->prepare("UPDATE BiBaiThi b SET TienDoNhapDiem=COALESCE((SELECT ROUND(100*SUM(bt.DiemSo IS NOT NULL AND bt.TrangThaiNhapDiem='KhopDiem')/COUNT(*),2) FROM BaiThi bt WHERE bt.MaBi=b.MaBi),0) WHERE b.MaMonThi=:id");$stmt->execute(['id'=>$subject]);
+        $con = (new Connect())->connect();
+        if (!$con) {
+            return false;
+        }
+        $stmt = $con->prepare("SELECT COUNT(*) AS Total,SUM(bt.DiemSo IS NOT NULL AND bt.TrangThaiNhapDiem='KhopDiem') AS Done FROM BaiThi bt JOIN BiBaiThi b ON bt.MaBi=b.MaBi WHERE b.MaMonThi=:id");
+        $stmt->execute(['id'=>$subject]);
+        $count = $stmt->fetch();
+        $total = (int)$count['Total'];
+        $done = (int)$count['Done'];
+        $progress = 0;
+        if ($total > 0) {
+            $progress = round(100 * $done / $total, 2);
+        }
+        $stmt = $con->prepare('UPDATE MonThi SET TienDoNhapDiem=:progress WHERE MaMonThi=:id');
+        $stmt->execute(['progress'=>$progress,'id'=>$subject]);
+        // Cập nhật tiến độ từng bì theo số bài đã có điểm kết luận.
+        $stmt = $con->prepare("UPDATE BiBaiThi b SET TienDoNhapDiem=COALESCE((SELECT ROUND(100*SUM(bt.DiemSo IS NOT NULL AND bt.TrangThaiNhapDiem='KhopDiem')/COUNT(*),2) FROM BaiThi bt WHERE bt.MaBi=b.MaBi),0) WHERE b.MaMonThi=:id");
+        $stmt->execute(['id'=>$subject]);
         return $progress;
     }
+
     public function isComplete($subject) {
-        $con=(new Connect())->connect();
-        $q=$con->prepare("SELECT COUNT(*) AS total, SUM(bt.DiemSo IS NOT NULL AND bt.TrangThaiNhapDiem='KhopDiem') AS done FROM BaiThi bt JOIN BiBaiThi b ON bt.MaBi=b.MaBi WHERE b.MaMonThi=?");
-        $q->execute([$subject]); $r=$q->fetch(); return (int)$r['total']>0 && (int)$r['total']===(int)$r['done'];
+        $con = (new Connect())->connect();
+        if (!$con) {
+            return false;
+        }
+        $stmt = $con->prepare("SELECT COUNT(*) AS total, SUM(bt.DiemSo IS NOT NULL AND bt.TrangThaiNhapDiem='KhopDiem') AS done FROM BaiThi bt JOIN BiBaiThi b ON bt.MaBi=b.MaBi WHERE b.MaMonThi=?");
+        $stmt->execute([$subject]);
+        $count = $stmt->fetch();
+        $total = (int)$count['total'];
+        $done = (int)$count['done'];
+        return $total > 0 && $total === $done;
     }
-    public function history($bag) {
-        $con=(new Connect())->connect();
-        $q=$con->prepare('SELECT h.DiemCu,h.DiemMoi,h.LyDo,h.ThoiGianDieuChinh,h.MaTaiKhoan,t.TenDangNhap,b.MaPhach FROM LichSuDieuChinhDiem h JOIN BaiThi b ON h.MaBaiThi=b.MaBaiThi LEFT JOIN TaiKhoan t ON h.MaTaiKhoan=t.MaTaiKhoan WHERE b.MaBi=? ORDER BY h.ThoiGianDieuChinh DESC');
-        $q->execute([$bag]);return $q->fetchAll();
+    public function history($bag, $keyword = '') {
+        $con = (new Connect())->connect();
+        if (!$con) {
+            return [];
+        }
+        $sql = 'SELECT h.DiemCu,h.DiemMoi,h.LyDo,h.ThoiGianDieuChinh,
+                    h.MaTaiKhoan,t.TenDangNhap,b.MaPhach
+                FROM LichSuDieuChinhDiem h
+                JOIN BaiThi b ON h.MaBaiThi=b.MaBaiThi
+                LEFT JOIN TaiKhoan t ON h.MaTaiKhoan=t.MaTaiKhoan
+                WHERE b.MaBi=?';
+        $params = [$bag];
+        if ($keyword !== '') {
+            $sql .= ' AND b.MaPhach LIKE ?';
+            $params[] = '%'.$keyword.'%';
+        }
+        $sql .= ' ORDER BY h.ThoiGianDieuChinh DESC';
+        $stmt = $con->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
     }
     public function lockSubject($subject) {
         $p=new Connect();$con=$p->connect();if (!$con) return false;
         try {
             $con->beginTransaction();$stmt=$con->prepare('SELECT MaMonThi FROM MonThi WHERE MaMonThi=:id AND TrangThaiKhoaDiem<>\'DaKhoa\' FOR UPDATE');$stmt->execute(['id'=>$subject]);
-            if (!$stmt->fetch() || $this->refreshProgress($subject)<100 || !$this->isComplete($subject)) throw new RuntimeException('Chưa nhập đủ điểm.');
+            if (!$stmt->fetch() || $this->refreshProgress($subject)<100 || !$this->isComplete($subject)) {
+                throw new RuntimeException('Chưa nhập đủ điểm.');
+            }
             $stmt=$con->prepare("UPDATE MonThi SET TrangThaiKhoaDiem='DaKhoa' WHERE MaMonThi=:id");$stmt->execute(['id'=>$subject]);
             $log=new MNhatKy();$log->log('KhoaDiemMonThi',$_SESSION['user']['MaTaiKhoan']??null,'MonThi',$subject,'DangMo','DaKhoa','Khóa khi hoàn tất 100%');
             $con->commit();return true;
@@ -269,7 +352,9 @@ public function getAllExamsWithPhach(
         $p=new Connect();$con=$p->connect();if (!$con) return false;
         try {
             $con->beginTransaction();$stmt=$con->prepare("SELECT * FROM MonThi WHERE MaMonThi=:id AND TrangThaiKhoaDiem='DaKhoa' FOR UPDATE");$stmt->execute(['id'=>$subject]);
-            if (!$stmt->fetch() || $this->refreshProgress($subject)<100 || !$this->isComplete($subject)) throw new RuntimeException('Môn cần khóa và nhập đủ điểm.');
+            if (!$stmt->fetch() || $this->refreshProgress($subject)<100 || !$this->isComplete($subject)) {
+                throw new RuntimeException('Môn cần khóa và nhập đủ điểm.');
+            }
             $stmt=$con->prepare("UPDATE MonThi SET TrangThaiCongBo='DaCongBo' WHERE MaMonThi=:id");$stmt->execute(['id'=>$subject]);
             $log=new MNhatKy();$log->log('CongBoDiemMonThi',$actor,'MonThi',$subject,'ChuaCongBo','DaCongBo','Công bố điểm môn đã khóa');
             $con->commit();return true;
@@ -317,7 +402,6 @@ public function getAllExamsWithPhach(
             $params = [];
 
             if (!empty($filters['school'])) {
-                // Lọc theo NV1 để khớp với cột "Nguyện vọng 1" hiển thị trên báo cáo
                 $where[] = "nv1.MaTruong = :school";
                 $params['school'] = $filters['school'];
             }
@@ -326,16 +410,14 @@ public function getAllExamsWithPhach(
                 $where[] = "b.MaMonThi = :subject";
                 $params['subject'] = $filters['subject'];
             }
-
             if (!empty($filters['region'])) {
-                $where[] = "(dv_thcs.KhuVuc = :region OR dv_nv1.KhuVuc = :region)";
+                $where[] = "COALESCE(dv_nv1.KhuVuc, dv_thcs.KhuVuc) = :region";
                 $params['region'] = $filters['region'];
             }
 
             if (!empty($filters['year'])) {
                 $yearInt = intval($filters['year']);
-                $where[] = "(EXISTS (SELECT 1 FROM KyTuyenSinh k WHERE k.NamTuyenSinh = :year_ky) OR YEAR(bt.ThoiGianNhapDiem) = :year_bt)";
-                $params['year_ky'] = $yearInt;
+                $where[] = "YEAR(COALESCE(bt.ThoiGianNhapDiem, bt.ThoiGianCapPhach)) = :year_bt";
                 $params['year_bt'] = $yearInt;
             }
 
